@@ -87,3 +87,10 @@ coverage.xml
 *.tmp
 *.bak
 _task_extract.txt
+
+# ---------- 本地专用（不入库） ----------
+# 含企业/负责人等隐私信息，仅本地保存
+AI预约管理平台.docx
+
+# 智能体工作区记忆
+.workbuddy/
