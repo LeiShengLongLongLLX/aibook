@@ -67,6 +67,8 @@ pnpm-debug.log*
 # ---------- Data / Models ----------
 *.sqlite3
 *.sqlite
+*.db
+.venv/
 data/uploads/
 # 本地模型权重体积巨大，禁止入库
 models/

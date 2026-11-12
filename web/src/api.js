@@ -1,0 +1,99 @@
+const TOKEN_KEY = "aibook_token";
+
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY) || "";
+}
+
+export function setToken(token) {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken() {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+async function request(path, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const resp = await fetch(path, { ...options, headers });
+  const text = await resp.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  if (!resp.ok) {
+    const detail = data?.detail || data?.message || text || "请求失败";
+    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+  }
+  return data;
+}
+
+export const api = {
+  login: (employee_no, password) =>
+    request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ employee_no, password }),
+    }),
+  me: () => request("/api/me"),
+  rooms: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return request(`/api/rooms${q ? `?${q}` : ""}`);
+  },
+  availability: (params) => {
+    const q = new URLSearchParams(params).toString();
+    return request(`/api/availability?${q}`);
+  },
+  bookings: () => request("/api/bookings"),
+  createBooking: (payload, idempotencyKey) =>
+    request("/api/bookings", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      headers: { "Idempotency-Key": idempotencyKey || crypto.randomUUID() },
+    }),
+  cancelBooking: (id) => request(`/api/bookings/${id}/cancel`, { method: "POST" }),
+  adminRooms: () => request("/api/admin/rooms"),
+  createRoom: (payload) =>
+    request("/api/admin/rooms", { method: "POST", body: JSON.stringify(payload) }),
+  calendar: (date) => request(`/api/admin/calendar?date=${date}`),
+};
+
+export async function chatStream(message, sessionId, onEvent) {
+  const resp = await fetch("/api/chat", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${getToken()}`,
+    },
+    body: JSON.stringify({ message, session_id: sessionId }),
+  });
+  if (!resp.ok) {
+    throw new Error("对话接口失败");
+  }
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const chunks = buffer.split("\n\n");
+    buffer = chunks.pop() || "";
+    for (const chunk of chunks) {
+      const lines = chunk.split("\n");
+      let event = "message";
+      let data = "";
+      for (const line of lines) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        if (line.startsWith("data:")) data += line.slice(5).trim();
+      }
+      if (data) onEvent(event, JSON.parse(data));
+    }
+  }
+}

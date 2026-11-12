@@ -1,0 +1,3 @@
+{"text": "帮我约明天下午，8个人，要投影，大概一小时", "slots": {"people": 8, "need_projector": true, "duration_min": 60, "start_time": "14:00"}}
+{"text": "后天上午9点，6人，半小时", "slots": {"people": 6, "duration_min": 30, "start_time": "09:00"}}
+{"text": "今天15点开两小时会，12人", "slots": {"people": 12, "duration_min": 120, "start_time": "15:00"}}

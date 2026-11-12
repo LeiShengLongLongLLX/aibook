@@ -1,0 +1,6 @@
+{"text": "帮我约明天下午的会议室", "intent": "book"}
+{"text": "订一间8人要投影的会议室，一小时", "intent": "book"}
+{"text": "取消我下午的预约", "intent": "cancel"}
+{"text": "看看我的预约", "intent": "query"}
+{"text": "今天天气怎么样", "intent": "other"}
+{"text": "我想预定后天上午开会", "intent": "book"}

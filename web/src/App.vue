@@ -1,0 +1,59 @@
+<script setup>
+import { computed, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { api, clearToken, getToken } from "./api";
+
+const route = useRoute();
+const router = useRouter();
+const user = ref(null);
+
+const showNav = computed(() => route.path !== "/login");
+
+async function loadMe() {
+  if (!getToken()) {
+    user.value = null;
+    return;
+  }
+  try {
+    user.value = await api.me();
+  } catch {
+    clearToken();
+    user.value = null;
+    router.push("/login");
+  }
+}
+
+function logout() {
+  clearToken();
+  user.value = null;
+  router.push("/login");
+}
+
+onMounted(loadMe);
+</script>
+
+<template>
+  <div v-if="!showNav">
+    <router-view />
+  </div>
+  <div v-else class="shell">
+    <div class="topbar">
+      <div>
+        <div class="brand">AIBook · 会议室 Demo</div>
+        <div class="muted" v-if="user">{{ user.name }}（{{ user.employee_no }} / {{ user.role }}）</div>
+      </div>
+      <div class="nav">
+        <router-link to="/chat">助手</router-link>
+        <router-link to="/rooms">会议室</router-link>
+        <router-link to="/bookings">我的预约</router-link>
+        <router-link to="/bookings/new">表单预约</router-link>
+        <template v-if="user?.role === 'admin'">
+          <router-link to="/admin/rooms">管理房间</router-link>
+          <router-link to="/admin/calendar">占用日历</router-link>
+        </template>
+        <button class="btn ghost" @click="logout">退出</button>
+      </div>
+    </div>
+    <router-view @authed="loadMe" />
+  </div>
+</template>

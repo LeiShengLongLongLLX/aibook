@@ -1,0 +1,47 @@
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.db import get_db
+from app.repositories import room_repo
+from app.schemas import RoomOut, SlotOut
+from app.services.availability_service import search_slots
+
+router = APIRouter(prefix="/api", tags=["rooms"])
+
+
+@router.get("/rooms", response_model=list[RoomOut])
+def list_rooms(
+    min_capacity: int | None = Query(default=None),
+    need_projector: bool | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
+) -> list[RoomOut]:
+    rooms = room_repo.list_rooms(db, min_capacity=min_capacity, need_projector=need_projector)
+    return [RoomOut.model_validate(r) for r in rooms]
+
+
+@router.get("/availability", response_model=list[SlotOut])
+def availability(
+    date: str,
+    start_time: str,
+    duration_min: int = 60,
+    people: int = 1,
+    need_projector: bool = False,
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
+) -> list[SlotOut]:
+    try:
+        return search_slots(
+            db,
+            date_str=date,
+            start_time=start_time,
+            duration_min=duration_min,
+            people=people,
+            need_projector=need_projector,
+            limit=10,
+        )
+    except ValueError as exc:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

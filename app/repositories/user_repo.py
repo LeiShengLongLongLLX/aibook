@@ -1,0 +1,12 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import User
+
+
+def get_by_employee_no(db: Session, employee_no: str) -> User | None:
+    return db.scalar(select(User).where(User.employee_no == employee_no))
+
+
+def get_by_id(db: Session, user_id: int) -> User | None:
+    return db.get(User, user_id)
