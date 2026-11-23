@@ -7,13 +7,26 @@ const router = useRouter();
 const rooms = ref([]);
 const minCapacity = ref(1);
 const needProjector = ref(false);
+const needVideo = ref(false);
+const needMicrophone = ref(false);
 const error = ref("");
+
+function equipmentTags(eq = {}) {
+  const tags = [];
+  if (eq.projector) tags.push("投影");
+  if (eq.video) tags.push("视频会议");
+  if (eq.whiteboard) tags.push("白板");
+  if (eq.microphone) tags.push("话筒");
+  return tags;
+}
 
 async function load() {
   error.value = "";
   try {
     const params = { min_capacity: String(minCapacity.value) };
     if (needProjector.value) params.need_projector = "true";
+    if (needVideo.value) params.need_video = "true";
+    if (needMicrophone.value) params.need_microphone = "true";
     rooms.value = await api.rooms(params);
   } catch (e) {
     error.value = e.message;
@@ -42,17 +55,32 @@ onMounted(load);
           <option :value="true">只要有投影</option>
         </select>
       </div>
+      <div class="field">
+        <label>需要视频会议</label>
+        <select v-model="needVideo">
+          <option :value="false">不限</option>
+          <option :value="true">需要</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>需要话筒</label>
+        <select v-model="needMicrophone">
+          <option :value="false">不限</option>
+          <option :value="true">需要</option>
+        </select>
+      </div>
     </div>
     <button class="btn ghost" @click="load">筛选</button>
     <div class="error" v-if="error">{{ error }}</div>
     <div class="grid two" style="margin-top: 16px">
       <div v-for="room in rooms" :key="room.id" class="card">
         <h4>{{ room.name }}</h4>
-        <div class="muted">{{ room.building }}{{ room.floor }} · 容量 {{ room.capacity }}</div>
+        <div class="muted">
+          {{ room.campus }} · {{ room.building }}{{ room.floor }} · 容量 {{ room.capacity }}
+        </div>
+        <div class="muted" v-if="room.address">{{ room.address }}</div>
         <div style="margin: 8px 0">
-          <span class="tag" v-if="room.has_projector">投影</span>
-          <span class="tag" v-if="room.has_video">视频</span>
-          <span class="tag" v-if="room.has_whiteboard">白板</span>
+          <span class="tag" v-for="t in equipmentTags(room.equipment)" :key="t">{{ t }}</span>
         </div>
         <p class="muted">{{ room.description }}</p>
         <button class="btn" @click="book(room)">去预约</button>

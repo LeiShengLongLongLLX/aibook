@@ -54,6 +54,8 @@ def _rule_extract(message: str) -> dict[str, Any]:
         "duration_min": None,
         "people": None,
         "need_projector": None,
+        "need_video": None,
+        "need_microphone": None,
         "room_name": None,
     }
     intent = "other"
@@ -101,6 +103,10 @@ def _rule_extract(message: str) -> dict[str, Any]:
 
     if "投影" in text:
         slots["need_projector"] = True
+    if any(k in text for k in ("视频会议", "视频", "远程会议", "线上会议")):
+        slots["need_video"] = True
+    if "话筒" in text or "麦克风" in text:
+        slots["need_microphone"] = True
 
     if "两小时" in text or "2小时" in text or "二小时" in text:
         slots["duration_min"] = 120
@@ -218,6 +224,8 @@ def run_agent(db: Session, *, user_message: str, session_id: str) -> list[dict[s
             duration_min=int(slots["duration_min"]),
             people=int(slots["people"]),
             need_projector=bool(slots.get("need_projector") or False),
+            need_video=bool(slots.get("need_video") or False),
+            need_microphone=bool(slots.get("need_microphone") or False),
         )
     except ValueError as exc:
         events.append({"event": "delta", "data": {"content": str(exc)}})
@@ -245,7 +253,9 @@ def run_agent(db: Session, *, user_message: str, session_id: str) -> list[dict[s
         f"{slots['duration_min']} 分钟，{slots['people']} 人）："
     ]
     for i, item in enumerate(slots_out, start=1):
-        lines.append(f"{i}. {item.room_name}（{item.building}{item.floor}）— {item.reason}")
+        lines.append(
+            f"{i}. {item.room_name}（{item.campus} {item.building}{item.floor}）— {item.reason}"
+        )
     lines.append("点卡片即可进入确认页提交预约。")
     events.append({"event": "delta", "data": {"content": "\n".join(lines)}})
     events.append(

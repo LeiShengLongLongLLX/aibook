@@ -1,21 +1,27 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { api, clearToken, getToken } from "./api";
+import { api, clearToken, getToken, getUserCache, setUserCache } from "./api";
 
 const route = useRoute();
 const router = useRouter();
-const user = ref(null);
+const user = ref(getUserCache());
 
 const showNav = computed(() => route.path !== "/login");
+const roleLabel = computed(() => {
+  if (!user.value) return "";
+  return user.value.role === "admin" ? "管理员" : "普通账户";
+});
 
 async function loadMe() {
   if (!getToken()) {
     user.value = null;
+    setUserCache(null);
     return;
   }
   try {
     user.value = await api.me();
+    setUserCache(user.value);
   } catch {
     clearToken();
     user.value = null;
@@ -34,13 +40,15 @@ onMounted(loadMe);
 
 <template>
   <div v-if="!showNav">
-    <router-view />
+    <router-view @authed="loadMe" />
   </div>
   <div v-else class="shell">
     <div class="topbar">
       <div>
-        <div class="brand">AIBook · 会议室 Demo</div>
-        <div class="muted" v-if="user">{{ user.name }}（{{ user.employee_no }} / {{ user.role }}）</div>
+        <div class="brand">AIBook · 会议室预约</div>
+        <div class="muted" v-if="user">
+          {{ user.name }}（{{ user.employee_no }} · {{ roleLabel }}）
+        </div>
       </div>
       <div class="nav">
         <router-link to="/chat">助手</router-link>

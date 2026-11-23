@@ -14,10 +14,20 @@ router = APIRouter(prefix="/api", tags=["rooms"])
 def list_rooms(
     min_capacity: int | None = Query(default=None),
     need_projector: bool | None = Query(default=None),
+    need_video: bool | None = Query(default=None),
+    need_microphone: bool | None = Query(default=None),
+    campus: str | None = Query(default=None),
     db: Session = Depends(get_db),
     _user=Depends(get_current_user),
 ) -> list[RoomOut]:
-    rooms = room_repo.list_rooms(db, min_capacity=min_capacity, need_projector=need_projector)
+    rooms = room_repo.list_rooms(
+        db,
+        min_capacity=min_capacity,
+        need_projector=need_projector,
+        need_video=need_video,
+        need_microphone=need_microphone,
+        campus=campus,
+    )
     return [RoomOut.model_validate(r) for r in rooms]
 
 
@@ -28,6 +38,9 @@ def availability(
     duration_min: int = 60,
     people: int = 1,
     need_projector: bool = False,
+    need_video: bool = False,
+    need_microphone: bool = False,
+    campus: str | None = None,
     db: Session = Depends(get_db),
     _user=Depends(get_current_user),
 ) -> list[SlotOut]:
@@ -39,6 +52,9 @@ def availability(
             duration_min=duration_min,
             people=people,
             need_projector=need_projector,
+            need_video=need_video,
+            need_microphone=need_microphone,
+            campus=campus,
             limit=10,
         )
     except ValueError as exc:

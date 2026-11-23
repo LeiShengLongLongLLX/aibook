@@ -1,6 +1,9 @@
 from datetime import datetime
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.domain.equipment import DEFAULT_EQUIPMENT, normalize_equipment
 
 
 class TokenOut(BaseModel):
@@ -13,6 +16,19 @@ class LoginIn(BaseModel):
     password: str
 
 
+class RegisterIn(BaseModel):
+    employee_no: str = Field(min_length=3, max_length=32)
+    name: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=6, max_length=64)
+    department: str = Field(default="集成电路学院", max_length=64)
+
+
+class ChangePasswordIn(BaseModel):
+    employee_no: str
+    old_password: str
+    new_password: str = Field(min_length=6, max_length=64)
+
+
 class UserOut(BaseModel):
     id: int
     employee_no: str
@@ -23,51 +39,88 @@ class UserOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class EquipmentConfig(BaseModel):
+    projector: bool = False
+    video: bool = False
+    whiteboard: bool = False
+    microphone: bool = False
+
+
 class RoomOut(BaseModel):
     id: int
     name: str
     capacity: int
+    campus: str
     building: str
     floor: str
-    has_projector: bool
-    has_video: bool
-    has_whiteboard: bool
+    address: str = ""
+    department: str = ""
+    equipment: EquipmentConfig
     is_active: bool
     description: str = ""
 
     model_config = {"from_attributes": True}
 
+    @field_validator("equipment", mode="before")
+    @classmethod
+    def _norm_equipment(cls, value: Any) -> dict[str, bool]:
+        if isinstance(value, EquipmentConfig):
+            return value.model_dump()
+        return normalize_equipment(value)
+
 
 class RoomCreate(BaseModel):
     name: str
     capacity: int = Field(ge=1, le=200)
-    building: str = "A栋"
-    floor: str = "3F"
-    has_projector: bool = False
-    has_video: bool = False
-    has_whiteboard: bool = True
+    campus: str = "将军路校区"
+    building: str = "集成电路学院楼"
+    floor: str = "2F"
+    address: str = ""
+    department: str = "集成电路学院"
+    equipment: EquipmentConfig = Field(default_factory=EquipmentConfig)
     description: str = ""
+
+    @field_validator("equipment", mode="before")
+    @classmethod
+    def _norm_equipment(cls, value: Any) -> dict[str, bool]:
+        if value is None:
+            return dict(DEFAULT_EQUIPMENT)
+        if isinstance(value, EquipmentConfig):
+            return value.model_dump()
+        return normalize_equipment(value)
 
 
 class RoomUpdate(BaseModel):
     name: str | None = None
     capacity: int | None = Field(default=None, ge=1, le=200)
+    campus: str | None = None
     building: str | None = None
     floor: str | None = None
-    has_projector: bool | None = None
-    has_video: bool | None = None
-    has_whiteboard: bool | None = None
+    address: str | None = None
+    department: str | None = None
+    equipment: EquipmentConfig | None = None
     is_active: bool | None = None
     description: str | None = None
+
+    @field_validator("equipment", mode="before")
+    @classmethod
+    def _norm_equipment(cls, value: Any) -> dict[str, bool] | None:
+        if value is None:
+            return None
+        if isinstance(value, EquipmentConfig):
+            return value.model_dump()
+        return normalize_equipment(value)
 
 
 class SlotOut(BaseModel):
     room_id: int
     room_name: str
     capacity: int
+    campus: str
     building: str
     floor: str
-    has_projector: bool
+    address: str = ""
+    equipment: EquipmentConfig
     start_at: datetime
     end_at: datetime
     score: float

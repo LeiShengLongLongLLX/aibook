@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.domain.equipment import DEFAULT_EQUIPMENT
 
 
 class User(Base):
@@ -26,11 +27,12 @@ class Room(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     capacity: Mapped[int] = mapped_column(Integer)
-    building: Mapped[str] = mapped_column(String(32), default="A栋")
-    floor: Mapped[str] = mapped_column(String(16), default="3F")
-    has_projector: Mapped[bool] = mapped_column(Boolean, default=False)
-    has_video: Mapped[bool] = mapped_column(Boolean, default=False)
-    has_whiteboard: Mapped[bool] = mapped_column(Boolean, default=True)
+    campus: Mapped[str] = mapped_column(String(64), default="将军路校区", index=True)
+    building: Mapped[str] = mapped_column(String(64), default="集成电路学院楼")
+    floor: Mapped[str] = mapped_column(String(16), default="2F")
+    address: Mapped[str] = mapped_column(String(255), default="")
+    department: Mapped[str] = mapped_column(String(64), default="集成电路学院")
+    equipment: Mapped[dict] = mapped_column(JSON, default=lambda: dict(DEFAULT_EQUIPMENT))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     description: Mapped[str] = mapped_column(Text, default="")
 

@@ -76,8 +76,10 @@ async function send() {
               <div v-for="item in card.items" :key="item.room_id" class="card">
                 <h4>{{ item.room_name }}</h4>
                 <div class="muted">
-                  {{ item.building }}{{ item.floor }} · 容量 {{ item.capacity }} ·
-                  {{ item.has_projector ? "有投影" : "无投影" }}
+                  {{ item.campus }} {{ item.building }}{{ item.floor }} · 容量 {{ item.capacity }}
+                  <template v-if="item.equipment?.projector"> · 投影</template>
+                  <template v-if="item.equipment?.video"> · 视频</template>
+                  <template v-if="item.equipment?.microphone"> · 话筒</template>
                 </div>
                 <div>{{ item.reason }}</div>
                 <div class="muted" style="margin: 6px 0">

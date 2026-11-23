@@ -9,6 +9,8 @@ JSON 字段：
     "duration_min": 30到240的整数或 null,
     "people": 整数或 null,
     "need_projector": true/false/null,
+    "need_video": true/false/null,
+    "need_microphone": true/false/null,
     "room_name": "房间名或 null"
   },
   "reply": "给用户的一句话中文回复"
@@ -17,4 +19,5 @@ JSON 字段：
 规则：
 - 今天、明天、后天请换算成具体日期（时区 Asia/Shanghai）。
 - “一下午”默认 duration_min=120；“一小时”=60；未说时长可先 null。
+- 提到投影/投影仪 → need_projector=true；视频会议/远程 → need_video=true；话筒/麦克风 → need_microphone=true。
 - 用户只是闲聊时 intent=other。

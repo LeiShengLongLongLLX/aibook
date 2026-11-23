@@ -23,12 +23,26 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _rooms_schema_outdated() -> bool:
+    """旧版 rooms 无 campus/equipment 时重建表（演示库可接受丢数据）。"""
+    from sqlalchemy import inspect
+
+    insp = inspect(engine)
+    if "rooms" not in insp.get_table_names():
+        return False
+    cols = {c["name"] for c in insp.get_columns("rooms")}
+    return "campus" not in cols or "equipment" not in cols
+
+
 def init_db() -> None:
     from app import models  # noqa: F401
 
     if settings.database_url.startswith("postgresql"):
         with engine.begin() as conn:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
+
+    if _rooms_schema_outdated():
+        Base.metadata.drop_all(bind=engine)
 
     Base.metadata.create_all(bind=engine)
 

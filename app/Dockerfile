@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/workspace
 
 COPY app/requirements.txt /workspace/app/requirements.txt
-RUN pip install --no-cache-dir -r /workspace/app/requirements.txt
+RUN pip install -i https://pypi.tuna.tsinghua.edu.cn/simple --no-cache-dir -r /workspace/app/requirements.txt
 
 COPY app /workspace/app
 

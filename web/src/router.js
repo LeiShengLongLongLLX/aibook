@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
-import { getToken } from "./api";
+import { getToken, getUserCache } from "./api";
 import Login from "./views/Login.vue";
 import Chat from "./views/Chat.vue";
 import Rooms from "./views/Rooms.vue";
@@ -11,20 +11,25 @@ import AdminCalendar from "./views/AdminCalendar.vue";
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: "/login", component: Login },
-    { path: "/", redirect: "/chat" },
+    { path: "/login", component: Login, meta: { public: true } },
+    { path: "/", redirect: "/login" },
     { path: "/chat", component: Chat },
     { path: "/rooms", component: Rooms },
     { path: "/bookings", component: Bookings },
     { path: "/bookings/new", component: BookingForm },
-    { path: "/admin/rooms", component: AdminRooms },
-    { path: "/admin/calendar", component: AdminCalendar },
+    { path: "/admin/rooms", component: AdminRooms, meta: { admin: true } },
+    { path: "/admin/calendar", component: AdminCalendar, meta: { admin: true } },
   ],
 });
 
 router.beforeEach((to) => {
-  if (to.path !== "/login" && !getToken()) return "/login";
-  if (to.path === "/login" && getToken()) return "/chat";
+  const token = getToken();
+  if (!to.meta.public && !token) return "/login";
+  if (to.path === "/login" && token) return "/chat";
+  if (to.meta.admin) {
+    const user = getUserCache();
+    if (!user || user.role !== "admin") return "/chat";
+  }
   return true;
 });
 

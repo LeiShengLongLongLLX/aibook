@@ -1,7 +1,7 @@
 FROM node:20-alpine AS build
 WORKDIR /web
 COPY web/package.json /web/package.json
-RUN npm install
+RUN npm config set registry https://registry.npmmirror.com && npm install
 COPY web /web
 RUN npm run build
 

@@ -1,4 +1,5 @@
 const TOKEN_KEY = "aibook_token";
+const USER_KEY = "aibook_user";
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY) || "";
@@ -10,6 +11,19 @@ export function setToken(token) {
 
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
+
+export function setUserCache(user) {
+  localStorage.setItem(USER_KEY, JSON.stringify(user || null));
+}
+
+export function getUserCache() {
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY) || "null");
+  } catch {
+    return null;
+  }
 }
 
 async function request(path, options = {}) {
@@ -41,6 +55,16 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ employee_no, password }),
     }),
+  register: (payload) =>
+    request("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  changePassword: (payload) =>
+    request("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   me: () => request("/api/me"),
   rooms: (params = {}) => {
     const q = new URLSearchParams(params).toString();
@@ -61,6 +85,8 @@ export const api = {
   adminRooms: () => request("/api/admin/rooms"),
   createRoom: (payload) =>
     request("/api/admin/rooms", { method: "POST", body: JSON.stringify(payload) }),
+  updateRoom: (id, payload) =>
+    request(`/api/admin/rooms/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   calendar: (date) => request(`/api/admin/calendar?date=${date}`),
 };
 

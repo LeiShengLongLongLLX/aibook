@@ -24,7 +24,8 @@ def create_room(
 ) -> RoomOut:
     if room_repo.get_by_name(db, payload.name):
         raise HTTPException(status_code=400, detail="会议室名称已存在")
-    room = Room(**payload.model_dump())
+    data = payload.model_dump()
+    room = Room(**data)
     return RoomOut.model_validate(room_repo.create_room(db, room))
 
 
