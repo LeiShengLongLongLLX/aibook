@@ -87,8 +87,36 @@ export const api = {
     request("/api/admin/rooms", { method: "POST", body: JSON.stringify(payload) }),
   updateRoom: (id, payload) =>
     request(`/api/admin/rooms/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteRoom: (id) => request(`/api/admin/rooms/${id}`, { method: "DELETE" }),
+  importRoomsPreview: (file) => uploadFile("/api/admin/rooms/import", file),
+  importRoomsApply: (rooms) =>
+    request("/api/admin/rooms/import/apply", {
+      method: "POST",
+      body: JSON.stringify(rooms),
+    }),
   calendar: (date) => request(`/api/admin/calendar?date=${date}`),
 };
+
+async function uploadFile(path, file) {
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const body = new FormData();
+  body.append("file", file);
+  const resp = await fetch(path, { method: "POST", headers, body });
+  const text = await resp.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  if (!resp.ok) {
+    const detail = data?.detail || data?.message || text || "请求失败";
+    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+  }
+  return data;
+}
 
 export async function chatStream(message, sessionId, onEvent) {
   const resp = await fetch("/api/chat", {

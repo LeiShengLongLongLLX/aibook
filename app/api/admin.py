@@ -1,12 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin
 from app.db import get_db
 from app.models import Room
-from app.repositories import room_repo
-from app.schemas import CalendarBlock, RoomCreate, RoomOut, RoomUpdate
+from app.repositories import booking_repo, room_repo
+from app.schemas import (
+    CalendarBlock,
+    RoomCreate,
+    RoomDraft,
+    RoomImportPreview,
+    RoomImportResult,
+    RoomOut,
+    RoomUpdate,
+)
 from app.services.booking_service import calendar_for_date
+from app.services.document_rooms import DocumentParseError, apply_room_drafts, parse_uploaded_file
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -27,6 +36,46 @@ def create_room(
     data = payload.model_dump()
     room = Room(**data)
     return RoomOut.model_validate(room_repo.create_room(db, room))
+
+
+@router.delete("/rooms/{room_id}")
+def delete_room(
+    room_id: int,
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+) -> dict:
+    room = room_repo.get_room(db, room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="会议室不存在")
+    if booking_repo.count_for_room(db, room_id):
+        raise HTTPException(status_code=400, detail="该会议室已有预约记录，无法删除。可改为停用。")
+    room_repo.delete_room(db, room)
+    return {"ok": True}
+
+
+@router.post("/rooms/import", response_model=RoomImportPreview)
+async def import_rooms_preview(
+    file: UploadFile = File(...),
+    _admin=Depends(require_admin),
+) -> RoomImportPreview:
+    data = await file.read()
+    try:
+        rooms = parse_uploaded_file(file.filename or "", data)
+    except DocumentParseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RoomImportPreview(filename=file.filename or "", rooms=rooms)
+
+
+@router.post("/rooms/import/apply", response_model=RoomImportResult)
+def import_rooms_apply(
+    rooms: list[RoomDraft],
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+) -> RoomImportResult:
+    if not rooms:
+        raise HTTPException(status_code=400, detail="没有可写入的会议室")
+    created, updated = apply_room_drafts(db, rooms)
+    return RoomImportResult(created=created, updated=updated)
 
 
 @router.patch("/rooms/{room_id}", response_model=RoomOut)

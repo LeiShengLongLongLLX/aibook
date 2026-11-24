@@ -37,9 +37,9 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)) -> UserOut:
 @router.post("/change-password")
 def change_password(payload: ChangePasswordIn, db: Session = Depends(get_db)) -> dict:
     user = user_repo.get_by_employee_no(db, payload.employee_no.strip())
-    if not user or not verify_password(payload.old_password, user.password_hash):
-        raise HTTPException(status_code=400, detail="账号或原密码错误")
-    if payload.old_password == payload.new_password:
+    if not user:
+        raise HTTPException(status_code=400, detail="账号不存在")
+    if verify_password(payload.new_password, user.password_hash):
         raise HTTPException(status_code=400, detail="新密码不能与原密码相同")
     user_repo.update_password(db, user, hash_password(payload.new_password))
     return {"ok": True, "message": "密码已修改，请使用新密码登录"}

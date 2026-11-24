@@ -12,8 +12,8 @@ const success = ref("");
 const loading = ref(false);
 
 const loginForm = ref({
-  employee_no: "SE2622006",
-  password: "123456",
+  employee_no: "",
+  password: "",
 });
 
 const registerForm = ref({
@@ -25,8 +25,7 @@ const registerForm = ref({
 });
 
 const passwordForm = ref({
-  employee_no: "SE2622006",
-  old_password: "",
+  employee_no: "",
   new_password: "",
   new_password2: "",
 });
@@ -95,7 +94,7 @@ async function doChangePassword() {
   error.value = "";
   success.value = "";
   const f = passwordForm.value;
-  if (!f.employee_no.trim() || !f.old_password || !f.new_password) {
+  if (!f.employee_no.trim() || !f.new_password) {
     error.value = "请填写完整信息";
     return;
   }
@@ -111,11 +110,9 @@ async function doChangePassword() {
   try {
     const res = await api.changePassword({
       employee_no: f.employee_no.trim(),
-      old_password: f.old_password,
       new_password: f.new_password,
     });
     success.value = res.message || "密码已修改";
-    passwordForm.value.old_password = "";
     passwordForm.value.new_password = "";
     passwordForm.value.new_password2 = "";
     loginForm.value.employee_no = f.employee_no.trim();
@@ -132,31 +129,28 @@ async function doChangePassword() {
 <template>
   <div class="login-wrap">
     <div class="panel login-card">
-      <h2>AIBook 会议室预约</h2>
-      <p class="muted">进入系统前请先登录。普通账户可预约；管理员可维护会议室。</p>
+      <h2>会议室智能预约助手</h2>
 
       <div class="auth-tabs">
         <button class="tab" :class="{ active: mode === 'login' }" @click="switchMode('login')">登录</button>
         <button class="tab" :class="{ active: mode === 'register' }" @click="switchMode('register')">注册</button>
-        <button class="tab" :class="{ active: mode === 'password' }" @click="switchMode('password')">修改密码</button>
       </div>
 
       <template v-if="mode === 'login'">
         <div class="field">
           <label>账号</label>
-          <input v-model="loginForm.employee_no" placeholder="如 SE2622006" @keyup.enter="doLogin" />
+          <input v-model="loginForm.employee_no" @keyup.enter="doLogin" />
         </div>
         <div class="field">
           <label>密码</label>
           <input v-model="loginForm.password" type="password" @keyup.enter="doLogin" />
         </div>
+        <p class="pwd-hint">
+          <button type="button" class="text-link" @click="switchMode('password')">修改密码</button>
+        </p>
         <button class="btn" :disabled="loading" @click="doLogin">
           {{ loading ? "登录中..." : "登录" }}
         </button>
-        <p class="muted" style="margin-top: 12px">
-          初始普通账号：<b>SE2622006</b> / 123456<br />
-          管理员账号：<b>ADMIN001</b> / 123456
-        </p>
       </template>
 
       <template v-else-if="mode === 'register'">
@@ -181,19 +175,14 @@ async function doChangePassword() {
           <input v-model="registerForm.password2" type="password" />
         </div>
         <button class="btn" :disabled="loading" @click="doRegister">
-          {{ loading ? "提交中..." : "注册普通账户" }}
+          {{ loading ? "提交中..." : "注册账户" }}
         </button>
-        <p class="muted" style="margin-top: 12px">注册账号默认为普通账户，无会议室后台修改权限。</p>
       </template>
 
       <template v-else>
         <div class="field">
           <label>账号</label>
           <input v-model="passwordForm.employee_no" />
-        </div>
-        <div class="field">
-          <label>原密码</label>
-          <input v-model="passwordForm.old_password" type="password" />
         </div>
         <div class="field">
           <label>新密码</label>

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import Booking
@@ -53,6 +53,11 @@ def list_confirmed_in_range(
     if room_id is not None:
         stmt = stmt.where(Booking.room_id == room_id)
     return list(db.scalars(stmt).unique().all())
+
+
+def count_for_room(db: Session, room_id: int) -> int:
+    stmt = select(func.count()).select_from(Booking).where(Booking.room_id == room_id)
+    return int(db.scalar(stmt) or 0)
 
 
 def has_overlap(db: Session, room_id: int, start_at: datetime, end_at: datetime) -> bool:

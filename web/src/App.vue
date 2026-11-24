@@ -45,7 +45,7 @@ onMounted(loadMe);
   <div v-else class="shell">
     <div class="topbar">
       <div>
-        <div class="brand">AIBook · 会议室预约</div>
+        <div class="brand">AIBook会议室智能预约助手</div>
         <div class="muted" v-if="user">
           {{ user.name }}（{{ user.employee_no }} · {{ roleLabel }}）
         </div>

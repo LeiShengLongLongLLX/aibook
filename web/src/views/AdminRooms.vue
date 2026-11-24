@@ -6,6 +6,11 @@ const rows = ref([]);
 const error = ref("");
 const success = ref("");
 const editingId = ref(null);
+const importing = ref(false);
+const applying = ref(false);
+const previewFile = ref("");
+const previewRooms = ref([]);
+const uploadAccept = ".pdf,.doc,.docx,.txt,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 const emptyForm = () => ({
   name: "",
@@ -74,6 +79,63 @@ function startEdit(room) {
   success.value = "";
 }
 
+async function removeRoom(room) {
+  if (!window.confirm(`确定删除「${room.name}」？已有预约记录时无法删除。`)) return;
+  error.value = "";
+  success.value = "";
+  try {
+    await api.deleteRoom(room.id);
+    if (editingId.value === room.id) startCreate();
+    success.value = "会议室已删除";
+    await load();
+  } catch (e) {
+    error.value = e.message;
+  }
+}
+
+async function onUpload(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  error.value = "";
+  success.value = "";
+  importing.value = true;
+  try {
+    const data = await api.importRoomsPreview(file);
+    previewFile.value = data.filename || file.name;
+    previewRooms.value = data.rooms || [];
+    success.value = `已从 ${previewFile.value} 识别 ${previewRooms.value.length} 间会议室，确认后写入`;
+  } catch (e) {
+    previewFile.value = "";
+    previewRooms.value = [];
+    error.value = e.message;
+  } finally {
+    importing.value = false;
+  }
+}
+
+function clearPreview() {
+  previewFile.value = "";
+  previewRooms.value = [];
+}
+
+async function applyImport() {
+  if (!previewRooms.value.length) return;
+  error.value = "";
+  success.value = "";
+  applying.value = true;
+  try {
+    const result = await api.importRoomsApply(previewRooms.value);
+    success.value = `已写入知识库：新增 ${result.created}，更新 ${result.updated}`;
+    clearPreview();
+    await load();
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    applying.value = false;
+  }
+}
+
 async function save() {
   error.value = "";
   success.value = "";
@@ -100,6 +162,38 @@ onMounted(load);
   <div class="panel">
     <h3>管理会议室（本地知识库）</h3>
     <p class="muted">仅管理员可访问。这里的数据会用于对话查房与列表展示。</p>
+
+    <h4>从文档补充会议室</h4>
+    <p class="muted">上传 PDF、Word、TXT 或 Excel。系统先抽出文字，再交给外部大模型整理成会议室字段。确认预览后才会写入。</p>
+    <div class="field">
+      <label>上传文档（PDF、Word、TXT、Excel）</label>
+      <input type="file" :accept="uploadAccept" :disabled="importing || applying" @change="onUpload" />
+    </div>
+    <p class="muted" v-if="importing">正在解析文档...</p>
+
+    <div v-if="previewRooms.length" style="margin-bottom: 16px">
+      <p class="muted">来自 {{ previewFile }}。同名会议室会更新，新名称会新增。</p>
+      <table class="table">
+        <thead>
+          <tr><th>名称</th><th>容量</th><th>位置</th><th>设备</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="room in previewRooms" :key="room.name">
+            <td>{{ room.name }}</td>
+            <td>{{ room.capacity }}</td>
+            <td>{{ room.campus }} {{ room.building }}{{ room.floor }}</td>
+            <td>{{ equipmentText(room.equipment) }}</td>
+            <td>{{ room.description }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn" :disabled="applying" @click="applyImport">
+          {{ applying ? "写入中..." : "写入知识库" }}
+        </button>
+        <button class="btn ghost" :disabled="applying" @click="clearPreview">取消</button>
+      </div>
+    </div>
 
     <div class="grid two">
       <div class="field"><label>名称</label><input v-model="form.name" placeholder="四楼8433会议室" /></div>
@@ -155,7 +249,12 @@ onMounted(load);
           <td>{{ r.campus }} {{ r.building }}{{ r.floor }}</td>
           <td>{{ equipmentText(r.equipment) }}</td>
           <td>{{ r.is_active ? "启用" : "停用" }}</td>
-          <td><button class="btn ghost" @click="startEdit(r)">编辑</button></td>
+          <td>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn ghost" @click="startEdit(r)">编辑</button>
+              <button class="btn danger" v-if="editingId === r.id" @click="removeRoom(r)">删除</button>
+            </div>
+          </td>
         </tr>
       </tbody>
     </table>

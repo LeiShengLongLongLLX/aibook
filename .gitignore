@@ -56,6 +56,10 @@ desktop.ini
 *.p12
 !deploy/certs/.gitkeep
 
+# ---------- Run 脚本运行时 ----------
+run/.pids/
+run/.logs/
+
 # ---------- Logs ----------
 logs/
 *.log

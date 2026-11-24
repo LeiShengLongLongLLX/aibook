@@ -91,6 +91,7 @@ def seed() -> None:
             ("SE2622006", "演示用户", "employee", "集成电路学院"),
             # 管理员账户：可维护会议室本地知识库
             ("ADMIN001", "系统管理员", "admin", "集成电路学院"),
+            ("Administrator", "Administrator", "admin", "集成电路学院"),
         ]
         for employee_no, name, role, department in users:
             exists = db.scalar(select(User).where(User.employee_no == employee_no))
@@ -135,6 +136,7 @@ def seed() -> None:
         print("Seed completed.")
         print("  employee: SE2622006 / 123456")
         print("  admin:    ADMIN001 / 123456")
+        print("  admin:    Administrator / 123456")
         print(f"Rooms: {len(IC_ROOMS)} @ 将军路校区 / 集成电路学院楼")
     finally:
         db.close()

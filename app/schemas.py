@@ -25,7 +25,6 @@ class RegisterIn(BaseModel):
 
 class ChangePasswordIn(BaseModel):
     employee_no: str
-    old_password: str
     new_password: str = Field(min_length=6, max_length=64)
 
 
@@ -88,6 +87,40 @@ class RoomCreate(BaseModel):
         if isinstance(value, EquipmentConfig):
             return value.model_dump()
         return normalize_equipment(value)
+
+
+class RoomDraft(BaseModel):
+    """文档解析或批量写入用的会议室字段。"""
+
+    name: str = Field(min_length=1, max_length=64)
+    capacity: int = Field(default=8, ge=1, le=500)
+    campus: str = Field(default="将军路校区", max_length=64)
+    building: str = Field(default="集成电路学院楼", max_length=64)
+    floor: str = Field(default="2F", max_length=16)
+    address: str = Field(default="", max_length=255)
+    department: str = Field(default="集成电路学院", max_length=64)
+    equipment: EquipmentConfig = Field(default_factory=EquipmentConfig)
+    description: str = Field(default="", max_length=2000)
+    is_active: bool = True
+
+    @field_validator("equipment", mode="before")
+    @classmethod
+    def _norm_equipment(cls, value: Any) -> dict[str, bool]:
+        if value is None:
+            return dict(DEFAULT_EQUIPMENT)
+        if isinstance(value, EquipmentConfig):
+            return value.model_dump()
+        return normalize_equipment(value)
+
+
+class RoomImportPreview(BaseModel):
+    filename: str
+    rooms: list[RoomDraft]
+
+
+class RoomImportResult(BaseModel):
+    created: int
+    updated: int
 
 
 class RoomUpdate(BaseModel):
