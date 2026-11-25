@@ -25,11 +25,11 @@ if [[ ! -d .venv ]]; then
 fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
-pip install -q -r app/requirements.txt
+pip install -q -i https://mirrors.aliyun.com/pypi/simple --trusted-host mirrors.aliyun.com -r app/requirements.txt
 
 if [[ ! -d web/node_modules ]]; then
   echo "安装前端依赖 ..."
-  (cd web && npm install)
+  (cd web && npm install --registry=https://registry.npmmirror.com)
 fi
 
 echo "启动后端 http://127.0.0.1:8000 ..."

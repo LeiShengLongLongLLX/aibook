@@ -43,6 +43,10 @@ textarea {
   padding: 24px;
 }
 
+.shell.wide {
+  max-width: 1280px;
+}
+
 .topbar {
   display: flex;
   justify-content: space-between;
@@ -159,6 +163,13 @@ textarea {
   background: var(--brand-dark);
 }
 
+.btn:disabled,
+.model-btn:disabled,
+.text-link:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .btn.ghost {
   background: #eef3fb;
   color: var(--brand);
@@ -247,14 +258,127 @@ textarea {
   color: var(--brand);
 }
 
+.chat-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.chat-layout.collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.chat-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100vh - 140px);
+  padding: 16px;
+}
+
+.chat-search input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: white;
+}
+
+.chat-side-title {
+  margin: 0;
+  text-align: center;
+  font-size: 16px;
+}
+
+.chat-new {
+  width: 100%;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.chat-main-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.chat-main-head h3 {
+  margin: 0;
+}
+
+.chat-side-toggle {
+  flex: none;
+}
+
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  min-height: 80px;
+}
+
+.chat-item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: #f7f9fc;
+  border-radius: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.chat-item.active {
+  background: #e8f0fe;
+  border-color: #c5d8fb;
+}
+
+.chat-item-title {
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-item.active .chat-item-title {
+  color: var(--brand);
+}
+
+.chat-item-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.chat-main {
+  min-width: 0;
+}
+
 .chat-log {
   display: grid;
   gap: 12px;
   min-height: 360px;
-  max-height: 520px;
+  max-height: calc(100vh - 340px);
   overflow: auto;
   padding: 8px;
   margin-bottom: 12px;
+}
+
+@media (max-width: 800px) {
+  .chat-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .chat-sidebar {
+    max-height: 280px;
+  }
 }
 
 .bubble {

@@ -31,6 +31,25 @@ def _get_session(session_id: str) -> dict[str, Any]:
     return SESSION_STATE[session_id]
 
 
+def import_session(session_id: str, saved: dict[str, Any] | None) -> None:
+    """用已保存的槽位恢复这轮对话，避免重新登录或重启后上下文丢失。"""
+    raw = saved or {}
+    slots = raw.get("slots") or {}
+    SESSION_STATE[session_id] = {
+        "slots": dict(slots) if isinstance(slots, dict) else {},
+        "rounds": int(raw.get("rounds") or 0),
+    }
+
+
+def export_session(session_id: str) -> dict[str, Any]:
+    state = SESSION_STATE.get(session_id) or {}
+    slots = state.get("slots") or {}
+    return {
+        "slots": dict(slots) if isinstance(slots, dict) else {},
+        "rounds": int(state.get("rounds") or 0),
+    }
+
+
 def _merge_slots(dst: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:
     for key, value in src.items():
         if value is not None and value != "":

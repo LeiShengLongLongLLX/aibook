@@ -229,6 +229,40 @@ class ChatIn(BaseModel):
     message: str
     session_id: str = "default"
     provider: str = "deepseek"
+    conversation_id: int | None = None
+
+
+class ChatMessageOut(BaseModel):
+    id: int
+    role: str
+    text: str = ""
+    cards: list[Any] = Field(default_factory=list)
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _text(cls, value: Any) -> str:
+        return "" if value is None else str(value)
+
+    @field_validator("cards", mode="before")
+    @classmethod
+    def _cards(cls, value: Any) -> list[Any]:
+        return list(value or [])
+
+
+class ChatSessionOut(BaseModel):
+    id: int
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ChatSessionDetail(ChatSessionOut):
+    messages: list[ChatMessageOut] = Field(default_factory=list)
 
 
 class CalendarBlock(BaseModel):

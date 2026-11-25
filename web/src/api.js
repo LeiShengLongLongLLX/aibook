@@ -97,6 +97,10 @@ export const api = {
       body: JSON.stringify(rooms),
     }),
   calendar: (date) => request(`/api/admin/calendar?date=${date}`),
+  chatSessions: () => request("/api/chat/sessions"),
+  chatSession: (id) => request(`/api/chat/sessions/${id}`),
+  createChatSession: () => request("/api/chat/sessions", { method: "POST" }),
+  deleteChatSession: (id) => request(`/api/chat/sessions/${id}`, { method: "DELETE" }),
 };
 
 async function uploadFile(path, file) {
@@ -120,14 +124,19 @@ async function uploadFile(path, file) {
   return data;
 }
 
-export async function chatStream(message, sessionId, onEvent, provider) {
+export async function chatStream(message, sessionId, onEvent, provider, conversationId) {
   const resp = await fetch("/api/chat", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${getToken()}`,
     },
-    body: JSON.stringify({ message, session_id: sessionId, provider: provider || "deepseek" }),
+    body: JSON.stringify({
+      message,
+      session_id: sessionId,
+      provider: provider || "deepseek",
+      ...(conversationId ? { conversation_id: conversationId } : {}),
+    }),
   });
   if (!resp.ok) {
     throw new Error("对话接口失败");

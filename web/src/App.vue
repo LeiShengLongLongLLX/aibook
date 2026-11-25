@@ -8,6 +8,7 @@ const router = useRouter();
 const user = ref(getUserCache());
 
 const showNav = computed(() => route.path !== "/login");
+const wide = computed(() => route.path === "/chat");
 const roleLabel = computed(() => {
   if (!user.value) return "";
   return user.value.role === "admin" ? "管理员" : "普通账户";
@@ -43,7 +44,7 @@ onMounted(loadMe);
   <div v-if="!showNav">
     <router-view @authed="loadMe" />
   </div>
-  <div v-else class="shell">
+  <div v-else class="shell" :class="{ wide }">
     <div class="topbar">
       <div>
         <div class="brand">AIBook会议室智能预约助手</div>
