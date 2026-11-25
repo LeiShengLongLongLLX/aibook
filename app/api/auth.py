@@ -6,6 +6,7 @@ from app.db import get_db
 from app.models import User
 from app.repositories import user_repo
 from app.schemas import ChangePasswordIn, LoginIn, RegisterIn, TokenOut, UserOut
+from app.services.profile import to_user_out
 from app.services.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -31,7 +32,7 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)) -> UserOut:
         role="employee",  # 注册只能创建普通账户
         department=payload.department.strip() or "集成电路学院",
     )
-    return UserOut.model_validate(user_repo.create_user(db, user))
+    return to_user_out(user_repo.create_user(db, user))
 
 
 @router.post("/change-password")
@@ -47,4 +48,4 @@ def change_password(payload: ChangePasswordIn, db: Session = Depends(get_db)) ->
 
 @router.get("/me", response_model=UserOut)
 def me(user=Depends(get_current_user)) -> UserOut:
-    return UserOut.model_validate(user)
+    return to_user_out(user)

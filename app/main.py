@@ -1,16 +1,19 @@
 from pathlib import Path
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session
 
 from app.api import admin, auth, bookings, chat, rooms
 from app.api.deps import get_current_user
 from app.config import get_settings
-from app.db import init_db
-from app.schemas import UserOut
+from app.db import get_db
+from app.repositories import user_repo
+from app.schemas import ProfileUpdate, UserOut
 from app.seed import seed
+from app.services.profile import avatar_file, save_avatar, to_user_out
 
 settings = get_settings()
 app = FastAPI(title="AIBook Demo", version="0.1.0")
@@ -33,7 +36,39 @@ app.include_router(admin.router)
 
 @app.get("/api/me", response_model=UserOut)
 def api_me(user=Depends(get_current_user)) -> UserOut:
-    return UserOut.model_validate(user)
+    return to_user_out(user)
+
+
+@app.patch("/api/me", response_model=UserOut)
+def update_me(
+    payload: ProfileUpdate,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+) -> UserOut:
+    if payload.name is not None:
+        user.name = payload.name.strip()
+    if payload.department is not None:
+        user.department = payload.department
+    if payload.phone is not None:
+        user.phone = payload.phone
+    if payload.email is not None:
+        user.email = payload.email
+    return to_user_out(user_repo.save_user(db, user))
+
+
+@app.post("/api/me/avatar", response_model=UserOut)
+async def upload_avatar(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+) -> UserOut:
+    user.avatar_path = await save_avatar(user, file)
+    return to_user_out(user_repo.save_user(db, user))
+
+
+@app.get("/api/avatars/{filename}")
+def get_avatar(filename: str) -> FileResponse:
+    return FileResponse(avatar_file(filename))
 
 
 @app.get("/api/health")

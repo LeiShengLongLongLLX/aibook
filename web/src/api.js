@@ -66,6 +66,8 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   me: () => request("/api/me"),
+  updateMe: (payload) => request("/api/me", { method: "PATCH", body: JSON.stringify(payload) }),
+  uploadAvatar: (file) => uploadFile("/api/me/avatar", file),
   rooms: (params = {}) => {
     const q = new URLSearchParams(params).toString();
     return request(`/api/rooms${q ? `?${q}` : ""}`);
@@ -118,14 +120,14 @@ async function uploadFile(path, file) {
   return data;
 }
 
-export async function chatStream(message, sessionId, onEvent) {
+export async function chatStream(message, sessionId, onEvent, provider) {
   const resp = await fetch("/api/chat", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${getToken()}`,
     },
-    body: JSON.stringify({ message, session_id: sessionId }),
+    body: JSON.stringify({ message, session_id: sessionId, provider: provider || "deepseek" }),
   });
   if (!resp.ok) {
     throw new Error("对话接口失败");

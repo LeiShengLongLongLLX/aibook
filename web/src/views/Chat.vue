@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { chatStream } from "../api";
 
@@ -13,6 +13,26 @@ const messages = ref([
 ]);
 const loading = ref(false);
 const sessionId = ref("web-demo");
+const provider = ref("deepseek");
+const modelOpen = ref(false);
+const models = [
+  { id: "deepseek", label: "DeepSeek" },
+  { id: "qwen", label: "Qwen" },
+  { id: "kimi", label: "Kimi" },
+];
+const currentModel = computed(() => models.find((item) => item.id === provider.value) || models[0]);
+
+function chooseModel(id) {
+  provider.value = id;
+  modelOpen.value = false;
+}
+
+function closeModelMenu() {
+  modelOpen.value = false;
+}
+
+onMounted(() => document.addEventListener("click", closeModelMenu));
+onBeforeUnmount(() => document.removeEventListener("click", closeModelMenu));
 
 function goConfirm(item) {
   const q = new URLSearchParams({
@@ -46,14 +66,19 @@ async function send() {
   messages.value.push(bot);
   let currentSlots = {};
   try {
-    await chatStream(text, sessionId.value, (event, data) => {
-      if (event === "slot") currentSlots = data.slots || {};
-      if (event === "delta") bot.text += data.content || "";
-      if (event === "card") {
-        bot.cards.push({ ...data, slots: data.slots || currentSlots });
-      }
-      if (event === "error") bot.text += data.message || "出错了";
-    });
+    await chatStream(
+      text,
+      sessionId.value,
+      (event, data) => {
+        if (event === "slot") currentSlots = data.slots || {};
+        if (event === "delta") bot.text += data.content || "";
+        if (event === "card") {
+          bot.cards.push({ ...data, slots: data.slots || currentSlots });
+        }
+        if (event === "error") bot.text += data.message || "出错了";
+      },
+      provider.value,
+    );
   } catch (e) {
     bot.text = e.message || "对话失败";
   } finally {
@@ -66,7 +91,6 @@ async function send() {
 <template>
   <div class="panel">
     <h3>对话预约</h3>
-    <p class="muted">未配置 LLM 时自动走本地规则解析，仍可跑通推荐 → 确认 → 落库。</p>
     <div class="chat-log">
       <div v-for="(m, idx) in messages" :key="idx" class="bubble" :class="m.role">
         <div>{{ m.text }}</div>
@@ -111,8 +135,33 @@ async function send() {
     <div class="field">
       <textarea v-model="input" rows="3" @keydown.ctrl.enter="send" />
     </div>
-    <button class="btn" :disabled="loading" @click="send">
-      {{ loading ? "思考中..." : "发送" }}
-    </button>
+    <div class="send-row">
+      <button class="btn" :disabled="loading" @click="send">
+        {{ loading ? "思考中..." : "发送" }}
+      </button>
+      <div class="model-picker" @click.stop>
+        <button
+          type="button"
+          class="model-btn"
+          :class="{ open: modelOpen }"
+          :disabled="loading"
+          @click="modelOpen = !modelOpen"
+        >
+          {{ currentModel.label }}
+          <span class="caret" aria-hidden="true"></span>
+        </button>
+        <div v-if="modelOpen" class="model-menu">
+          <button
+            v-for="item in models"
+            :key="item.id"
+            type="button"
+            :class="{ active: provider === item.id }"
+            @click="chooseModel(item.id)"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

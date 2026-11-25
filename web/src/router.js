@@ -7,6 +7,7 @@ import Bookings from "./views/Bookings.vue";
 import BookingForm from "./views/BookingForm.vue";
 import AdminRooms from "./views/AdminRooms.vue";
 import AdminCalendar from "./views/AdminCalendar.vue";
+import Account from "./views/Account.vue";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -17,6 +18,7 @@ const router = createRouter({
     { path: "/rooms", component: Rooms },
     { path: "/bookings", component: Bookings },
     { path: "/bookings/new", component: BookingForm },
+    { path: "/account", component: Account },
     { path: "/admin/rooms", component: AdminRooms, meta: { admin: true } },
     { path: "/admin/calendar", component: AdminCalendar, meta: { admin: true } },
   ],

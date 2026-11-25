@@ -12,9 +12,28 @@ class LLMError(Exception):
     pass
 
 
-def llm_enabled() -> bool:
+PROVIDERS = ("deepseek", "qwen", "kimi")
+
+
+def resolve_provider(provider: str | None = None) -> tuple[str, str, str] | None:
+    """返回 (base_url, api_key, model)。未配置密钥时返回 None。"""
     settings = get_settings()
-    return bool(settings.llm_base_url and settings.llm_api_key)
+    name = provider if provider in PROVIDERS else "deepseek"
+    base = getattr(settings, f"{name}_base_url", "").strip()
+    api_key = getattr(settings, f"{name}_api_key", "").strip()
+    model = getattr(settings, f"{name}_model", "").strip()
+    if api_key and base and model:
+        return base, api_key, model
+    if name == "deepseek" and settings.llm_api_key.strip() and settings.llm_base_url.strip():
+        legacy_model = settings.llm_model.strip()
+        if legacy_model in {"", "deepseek-chat", "deepseek-reasoner"}:
+            legacy_model = settings.deepseek_model
+        return settings.llm_base_url.strip(), settings.llm_api_key.strip(), legacy_model or model
+    return None
+
+
+def llm_enabled(provider: str | None = None) -> bool:
+    return resolve_provider(provider) is not None
 
 
 def chat_completion(
@@ -22,18 +41,20 @@ def chat_completion(
     *,
     temperature: float = 0.2,
     timeout: float = 30.0,
+    provider: str | None = None,
 ) -> str:
-    settings = get_settings()
-    if not llm_enabled():
+    resolved = resolve_provider(provider)
+    if not resolved:
         raise LLMError("未配置 LLM，已降级为本地规则解析")
+    base_url, api_key, model = resolved
 
-    url = settings.llm_base_url.rstrip("/") + "/chat/completions"
+    url = base_url.rstrip("/") + "/chat/completions"
     headers = {
-        "Authorization": f"Bearer {settings.llm_api_key}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
     payload = {
-        "model": settings.llm_model,
+        "model": model,
         "messages": messages,
         "temperature": temperature,
     }

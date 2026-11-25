@@ -125,14 +125,15 @@ def _rule_extract(message: str) -> dict[str, Any]:
     return {"intent": intent, "slots": slots, "reply": reply}
 
 
-def _llm_extract(message: str) -> dict[str, Any]:
+def _llm_extract(message: str, provider: str | None = None) -> dict[str, Any]:
     today = _today().date().isoformat()
     system = _prompt_text() + f"\n今天的日期是 {today}。"
     content = chat_completion(
         [
             {"role": "system", "content": system},
             {"role": "user", "content": message},
-        ]
+        ],
+        provider=provider,
     )
     data = extract_json_object(content)
     slots = data.get("slots") or {}
@@ -154,15 +155,21 @@ def _ask_for_missing(missing: list[str]) -> str:
     return "还需要确认：" + "、".join(asks) + "？"
 
 
-def run_agent(db: Session, *, user_message: str, session_id: str) -> list[dict[str, Any]]:
+def run_agent(
+    db: Session,
+    *,
+    user_message: str,
+    session_id: str,
+    provider: str | None = None,
+) -> list[dict[str, Any]]:
     """返回一组 SSE 事件：intent/slot/delta/card/done/error。"""
     events: list[dict[str, Any]] = []
     state = _get_session(session_id)
 
     try:
-        if llm_enabled():
+        if llm_enabled(provider):
             try:
-                parsed = _llm_extract(user_message)
+                parsed = _llm_extract(user_message, provider)
             except (LLMError, ValueError, KeyError):
                 parsed = _rule_extract(user_message)
                 parsed["reply"] = "云端模型暂不可用，我改用本地规则帮你继续。"

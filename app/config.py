@@ -11,8 +11,18 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 120
     llm_base_url: str = ""
     llm_api_key: str = ""
-    llm_model: str = "deepseek-chat"
+    llm_model: str = "deepseek-flash"
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_api_key: str = ""
+    deepseek_model: str = "deepseek-flash"
+    qwen_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    qwen_api_key: str = ""
+    qwen_model: str = "qwen4-max"
+    kimi_base_url: str = "https://api.moonshot.cn/v1"
+    kimi_api_key: str = ""
+    kimi_model: str = "kimi-k3.1-pro"
     tz: str = "Asia/Shanghai"
+    avatar_dir: str = "data/avatars"
     cors_origins: str = "http://localhost:5173,http://localhost:8080,http://127.0.0.1:8080"
 
 

@@ -19,6 +19,13 @@ def create_user(db: Session, user: User) -> User:
     return user
 
 
+def save_user(db: Session, user: User) -> User:
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 def update_password(db: Session, user: User, password_hash: str) -> User:
     user.password_hash = password_hash
     db.add(user)

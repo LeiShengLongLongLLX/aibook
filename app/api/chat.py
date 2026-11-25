@@ -19,7 +19,12 @@ def chat(
     user=Depends(get_current_user),
 ) -> StreamingResponse:
     session_id = f"{user.id}:{payload.session_id}"
-    events = run_agent(db, user_message=payload.message, session_id=session_id)
+    events = run_agent(
+        db,
+        user_message=payload.message,
+        session_id=session_id,
+        provider=payload.provider,
+    )
 
     def event_stream():
         for item in events:

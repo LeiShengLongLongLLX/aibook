@@ -34,6 +34,27 @@ def _rooms_schema_outdated() -> bool:
     return "campus" not in cols or "equipment" not in cols
 
 
+def _ensure_user_columns() -> None:
+    from sqlalchemy import inspect
+
+    insp = inspect(engine)
+    if "users" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("users")}
+    statements = []
+    if "avatar_path" not in cols:
+        statements.append("ALTER TABLE users ADD COLUMN avatar_path VARCHAR(255)")
+    if "phone" not in cols:
+        statements.append("ALTER TABLE users ADD COLUMN phone VARCHAR(32)")
+    if "email" not in cols:
+        statements.append("ALTER TABLE users ADD COLUMN email VARCHAR(128)")
+    if not statements:
+        return
+    with engine.begin() as conn:
+        for statement in statements:
+            conn.execute(text(statement))
+
+
 def init_db() -> None:
     from app import models  # noqa: F401
 
@@ -45,6 +66,7 @@ def init_db() -> None:
         Base.metadata.drop_all(bind=engine)
 
     Base.metadata.create_all(bind=engine)
+    _ensure_user_columns()
 
     if settings.database_url.startswith("postgresql"):
         with engine.begin() as conn:

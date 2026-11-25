@@ -12,6 +12,7 @@ const roleLabel = computed(() => {
   if (!user.value) return "";
   return user.value.role === "admin" ? "管理员" : "普通账户";
 });
+const avatarSrc = computed(() => user.value?.avatar_url || "/default-avatar.svg");
 
 async function loadMe() {
   if (!getToken()) {
@@ -50,18 +51,23 @@ onMounted(loadMe);
           {{ user.name }}（{{ user.employee_no }} · {{ roleLabel }}）
         </div>
       </div>
-      <div class="nav">
-        <router-link to="/chat">助手</router-link>
-        <router-link to="/rooms">会议室</router-link>
-        <router-link to="/bookings">我的预约</router-link>
-        <router-link to="/bookings/new">表单预约</router-link>
-        <template v-if="user?.role === 'admin'">
-          <router-link to="/admin/rooms">管理房间</router-link>
-          <router-link to="/admin/calendar">占用日历</router-link>
-        </template>
-        <button class="btn ghost" @click="logout">退出</button>
+      <div class="topbar-right">
+        <div class="nav">
+          <router-link to="/chat">助手</router-link>
+          <router-link to="/rooms">会议室</router-link>
+          <router-link to="/bookings">我的预约</router-link>
+          <router-link to="/bookings/new">表单预约</router-link>
+          <template v-if="user?.role === 'admin'">
+            <router-link to="/admin/rooms">管理房间</router-link>
+            <router-link to="/admin/calendar">占用日历</router-link>
+          </template>
+          <button class="btn ghost" @click="logout">退出</button>
+        </div>
+        <router-link to="/account" class="avatar-link" title="账户信息">
+          <img :src="avatarSrc" alt="账户头像" />
+        </router-link>
       </div>
     </div>
-    <router-view @authed="loadMe" />
+    <router-view @authed="loadMe" @updated="loadMe" />
   </div>
 </template>

@@ -33,9 +33,49 @@ class UserOut(BaseModel):
     employee_no: str
     name: str
     role: str
-    department: str
+    department: str = ""
+    phone: str = ""
+    email: str = ""
+    avatar_url: str | None = None
 
     model_config = {"from_attributes": True}
+
+    @field_validator("department", "phone", "email", mode="before")
+    @classmethod
+    def _blank(cls, value: Any) -> str:
+        return "" if value is None else str(value)
+
+
+class ProfileUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    department: str | None = Field(default=None, max_length=64)
+    phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=128)
+
+    @field_validator("department", "phone", "email")
+    @classmethod
+    def _optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip()
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value: str | None) -> str | None:
+        if not value:
+            return value
+        if "@" not in value or "." not in value.split("@")[-1]:
+            raise ValueError("邮箱格式不正确")
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, value: str | None) -> str | None:
+        if not value:
+            return value
+        if not value.replace("+", "").replace("-", "").replace(" ", "").isdigit():
+            raise ValueError("电话只能包含数字、空格、+ 或 -")
+        return value
 
 
 class EquipmentConfig(BaseModel):
@@ -188,6 +228,7 @@ class BookingOut(BaseModel):
 class ChatIn(BaseModel):
     message: str
     session_id: str = "default"
+    provider: str = "deepseek"
 
 
 class CalendarBlock(BaseModel):
