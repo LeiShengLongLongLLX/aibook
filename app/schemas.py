@@ -94,6 +94,7 @@ class RoomOut(BaseModel):
     floor: str
     address: str = ""
     department: str = ""
+    image_url: str | None = None
     equipment: EquipmentConfig
     is_active: bool
     description: str = ""

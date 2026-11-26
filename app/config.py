@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     kimi_model: str = "kimi-k3.1-pro"
     tz: str = "Asia/Shanghai"
     avatar_dir: str = "data/avatars"
+    room_image_dir: str = "data/room-images"
     cors_origins: str = "http://localhost:5173,http://localhost:8080,http://127.0.0.1:8080"
 
 

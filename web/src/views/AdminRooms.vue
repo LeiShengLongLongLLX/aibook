@@ -31,6 +31,9 @@ const emptyForm = () => ({
 });
 
 const form = ref(emptyForm());
+const imageFile = ref(null);
+const imagePreview = ref("");
+const removeImage = ref(false);
 
 function equipmentText(eq = {}) {
   const parts = [];
@@ -49,11 +52,36 @@ async function load() {
   }
 }
 
+function clearImageChoice() {
+  if (imagePreview.value.startsWith("blob:")) URL.revokeObjectURL(imagePreview.value);
+  imageFile.value = null;
+  imagePreview.value = "";
+  removeImage.value = false;
+}
+
+function dropImage() {
+  if (imagePreview.value.startsWith("blob:")) URL.revokeObjectURL(imagePreview.value);
+  imageFile.value = null;
+  imagePreview.value = "";
+  removeImage.value = true;
+}
+
 function startCreate() {
   editingId.value = null;
   form.value = emptyForm();
+  clearImageChoice();
   error.value = "";
   success.value = "";
+}
+
+function onImage(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  if (imagePreview.value.startsWith("blob:")) URL.revokeObjectURL(imagePreview.value);
+  imageFile.value = file;
+  imagePreview.value = URL.createObjectURL(file);
+  removeImage.value = false;
 }
 
 function startEdit(room) {
@@ -75,6 +103,8 @@ function startEdit(room) {
     description: room.description || "",
     is_active: !!room.is_active,
   };
+  clearImageChoice();
+  imagePreview.value = room.image_url || "";
   error.value = "";
   success.value = "";
 }
@@ -140,13 +170,20 @@ async function save() {
   error.value = "";
   success.value = "";
   try {
+    let saved;
     if (editingId.value) {
-      await api.updateRoom(editingId.value, form.value);
+      saved = await api.updateRoom(editingId.value, form.value);
       success.value = "会议室已更新";
     } else {
       const { is_active, ...payload } = form.value;
-      await api.createRoom(payload);
+      saved = await api.createRoom(payload);
       success.value = "会议室已新增";
+    }
+    if (removeImage.value && !imageFile.value && editingId.value) {
+      await api.deleteRoomImage(editingId.value);
+    }
+    if (imageFile.value && saved?.id) {
+      await api.uploadRoomImage(saved.id, imageFile.value);
     }
     startCreate();
     await load();
@@ -209,6 +246,20 @@ onMounted(load);
       <div class="field" style="grid-column: 1 / -1">
         <label>说明</label>
         <input v-model="form.description" />
+      </div>
+      <div class="field" style="grid-column: 1 / -1">
+        <label>会议室图片</label>
+        <img v-if="imagePreview" class="room-form-photo" :src="imagePreview" alt="会议室图片预览" />
+        <div v-else class="room-photo empty">暂无图片</div>
+        <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" @change="onImage" />
+        <button
+          v-if="imagePreview"
+          class="btn ghost"
+          type="button"
+          @click="dropImage"
+        >
+          移除图片
+        </button>
       </div>
     </div>
 

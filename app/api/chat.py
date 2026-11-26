@@ -91,6 +91,7 @@ def chat(
             user_message=text,
             session_id=agent_key,
             provider=payload.provider,
+            user=user,
         )
     except Exception as exc:  # noqa: BLE001
         events = [{"event": "error", "data": {"message": str(exc)}}]

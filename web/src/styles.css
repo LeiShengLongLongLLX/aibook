@@ -277,18 +277,97 @@ textarea {
   padding: 16px;
 }
 
-.chat-search input {
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 12px;
-  background: white;
+.chat-side-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
 }
 
 .chat-side-title {
+  grid-column: 1 / -1;
+  grid-row: 1;
   margin: 0;
   text-align: center;
   font-size: 16px;
+}
+
+.chat-tool-row {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-icon-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f7f9fc;
+  color: var(--ink);
+  padding: 0;
+  cursor: pointer;
+}
+
+.chat-icon-btn::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 7;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #1f2a37;
+  color: white;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chat-icon-btn:hover::after,
+.chat-icon-btn:focus-visible::after {
+  opacity: 1;
+}
+
+.chat-icon-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chat-icon-btn:hover,
+.chat-icon-btn.active {
+  background: #e8f0fe;
+  color: var(--brand);
+  border-color: #c5d8fb;
+}
+
+.chat-search-pop {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 8px;
+}
+
+.chat-search-pop input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: white;
 }
 
 .chat-new {
@@ -306,10 +385,6 @@ textarea {
 
 .chat-main-head h3 {
   margin: 0;
-}
-
-.chat-side-toggle {
-  flex: none;
 }
 
 .chat-list {
@@ -415,6 +490,72 @@ textarea {
 
 .card h4 {
   margin: 0 0 6px;
+}
+
+.room-photo {
+  display: block;
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin: 8px 0 12px;
+  background: #f2f5f9;
+}
+
+.room-photo.empty {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  border: 1px dashed var(--line);
+}
+
+.room-facts {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.room-facts div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.room-facts span:first-child {
+  color: var(--muted);
+}
+
+.room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.room-card {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 6;
+  align-items: start;
+}
+
+.room-desc {
+  margin: 0;
+  line-height: 1.5;
+  min-height: 3em;
+}
+
+.room-card .btn {
+  justify-self: start;
+}
+
+.room-form-photo {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--line);
 }
 
 .table {

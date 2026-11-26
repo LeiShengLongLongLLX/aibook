@@ -34,6 +34,19 @@ def _rooms_schema_outdated() -> bool:
     return "campus" not in cols or "equipment" not in cols
 
 
+def _ensure_room_columns() -> None:
+    from sqlalchemy import inspect
+
+    insp = inspect(engine)
+    if "rooms" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("rooms")}
+    if "image_path" in cols:
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE rooms ADD COLUMN image_path VARCHAR(255)"))
+
+
 def _ensure_user_columns() -> None:
     from sqlalchemy import inspect
 
@@ -66,6 +79,7 @@ def init_db() -> None:
         Base.metadata.drop_all(bind=engine)
 
     Base.metadata.create_all(bind=engine)
+    _ensure_room_columns()
     _ensure_user_columns()
 
     if settings.database_url.startswith("postgresql"):

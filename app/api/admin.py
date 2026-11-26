@@ -16,13 +16,14 @@ from app.schemas import (
 )
 from app.services.booking_service import calendar_for_date
 from app.services.document_rooms import DocumentParseError, apply_room_drafts, parse_uploaded_file
+from app.services.room_images import delete_room_image_file, save_room_image, to_room_out
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
 @router.get("/rooms", response_model=list[RoomOut])
 def admin_rooms(db: Session = Depends(get_db), _admin=Depends(require_admin)) -> list[RoomOut]:
-    return [RoomOut.model_validate(r) for r in room_repo.list_rooms(db, active_only=False)]
+    return [to_room_out(r) for r in room_repo.list_rooms(db, active_only=False)]
 
 
 @router.post("/rooms", response_model=RoomOut, status_code=201)
@@ -35,7 +36,7 @@ def create_room(
         raise HTTPException(status_code=400, detail="会议室名称已存在")
     data = payload.model_dump()
     room = Room(**data)
-    return RoomOut.model_validate(room_repo.create_room(db, room))
+    return to_room_out(room_repo.create_room(db, room))
 
 
 @router.delete("/rooms/{room_id}")
@@ -49,6 +50,7 @@ def delete_room(
         raise HTTPException(status_code=404, detail="会议室不存在")
     if booking_repo.count_for_room(db, room_id):
         raise HTTPException(status_code=400, detail="该会议室已有预约记录，无法删除。可改为停用。")
+    delete_room_image_file(room)
     room_repo.delete_room(db, room)
     return {"ok": True}
 
@@ -90,7 +92,35 @@ def update_room(
         raise HTTPException(status_code=404, detail="会议室不存在")
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(room, key, value)
-    return RoomOut.model_validate(room_repo.save_room(db, room))
+    return to_room_out(room_repo.save_room(db, room))
+
+
+@router.post("/rooms/{room_id}/image", response_model=RoomOut)
+async def upload_room_image(
+    room_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+) -> RoomOut:
+    room = room_repo.get_room(db, room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="会议室不存在")
+    room.image_path = await save_room_image(room, file)
+    return to_room_out(room_repo.save_room(db, room))
+
+
+@router.delete("/rooms/{room_id}/image", response_model=RoomOut)
+def remove_room_image(
+    room_id: int,
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+) -> RoomOut:
+    room = room_repo.get_room(db, room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="会议室不存在")
+    delete_room_image_file(room)
+    room.image_path = None
+    return to_room_out(room_repo.save_room(db, room))
 
 
 @router.get("/calendar", response_model=list[CalendarBlock])

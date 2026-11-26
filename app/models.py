@@ -36,6 +36,7 @@ class Room(Base):
     floor: Mapped[str] = mapped_column(String(16), default="2F")
     address: Mapped[str] = mapped_column(String(255), default="")
     department: Mapped[str] = mapped_column(String(64), default="集成电路学院")
+    image_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     equipment: Mapped[dict] = mapped_column(JSON, default=lambda: dict(DEFAULT_EQUIPMENT))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     description: Mapped[str] = mapped_column(Text, default="")

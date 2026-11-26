@@ -96,8 +96,10 @@ def add_message(
 def save_agent_state(session: ChatSession, state: dict | None) -> None:
     raw = state or {}
     slots = raw.get("slots") or {}
+    offer = raw.get("offer") if isinstance(raw.get("offer"), dict) else None
     session.agent_state = {
         "slots": dict(slots) if isinstance(slots, dict) else {},
         "rounds": int(raw.get("rounds") or 0),
+        "offer": offer,
     }
     flag_modified(session, "agent_state")

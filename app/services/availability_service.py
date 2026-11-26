@@ -51,6 +51,7 @@ def search_slots(
     need_microphone: bool = False,
     campus: str | None = None,
     limit: int = 3,
+    prefer_fit: bool = True,
 ) -> list[SlotOut]:
     start_at = datetime.fromisoformat(f"{date_str}T{start_time}:00").replace(tzinfo=TZ)
     end_at = start_at + timedelta(minutes=duration_min)
@@ -83,8 +84,8 @@ def search_slots(
         labels = equipment_labels(eq)
         if labels:
             reasons.append("设备：" + "、".join(labels))
-        # Prefer closer capacity fit
-        score -= max(0, room.capacity - people) * 0.5
+        if prefer_fit:
+            score -= max(0, room.capacity - people) * 0.5
         results.append(
             SlotOut(
                 room_id=room.id,

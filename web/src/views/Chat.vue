@@ -13,6 +13,8 @@ const ready = ref(false);
 const historyError = ref("");
 const logEl = ref(null);
 const keyword = ref("");
+const searchOpen = ref(false);
+const searchEl = ref(null);
 const sidebarOpen = ref(true);
 const visibleSessions = computed(() => {
   const query = keyword.value.trim().toLowerCase();
@@ -36,6 +38,24 @@ function chooseModel(id) {
 
 function closeModelMenu() {
   modelOpen.value = false;
+}
+
+async function toggleSearch() {
+  searchOpen.value = !searchOpen.value;
+  if (!searchOpen.value) {
+    keyword.value = "";
+    return;
+  }
+  await nextTick();
+  searchEl.value?.focus();
+}
+
+function toggleSidebar() {
+  sidebarOpen.value = !sidebarOpen.value;
+  if (!sidebarOpen.value) {
+    searchOpen.value = false;
+    keyword.value = "";
+  }
 }
 
 function normalizeMessage(item) {
@@ -232,10 +252,39 @@ onBeforeUnmount(() => document.removeEventListener("click", closeModelMenu));
 <template>
   <div class="chat-layout" :class="{ collapsed: !sidebarOpen }">
     <aside v-show="sidebarOpen" class="panel chat-sidebar">
-      <label class="chat-search">
-        <input v-model="keyword" type="search" placeholder="搜索对话" />
-      </label>
-      <h3 class="chat-side-title">聊天记录</h3>
+      <div class="chat-side-head">
+        <h3 class="chat-side-title">聊天记录</h3>
+        <div class="chat-tool-row">
+          <button
+            class="chat-icon-btn"
+            :class="{ active: searchOpen }"
+            type="button"
+            data-tip="搜索对话"
+            aria-label="搜索对话"
+            @click="toggleSearch"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="6.25" />
+              <path d="M15.2 15.2 20 20" />
+            </svg>
+          </button>
+          <button
+            class="chat-icon-btn"
+            type="button"
+            data-tip="隐藏侧边栏"
+            aria-label="隐藏侧边栏"
+            @click="toggleSidebar"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3.5" y="4.5" width="7" height="15" rx="1.5" />
+              <rect x="13.5" y="4.5" width="7" height="15" rx="1.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div v-if="searchOpen" class="chat-search-pop">
+        <input ref="searchEl" v-model="keyword" type="search" placeholder="搜索对话" />
+      </div>
       <button class="btn chat-new" type="button" :disabled="loading" @click="createChat">新对话</button>
       <div v-if="historyError" class="error">{{ historyError }}</div>
       <div v-if="!ready" class="muted">正在加载聊天记录...</div>
@@ -272,12 +321,17 @@ onBeforeUnmount(() => document.removeEventListener("click", closeModelMenu));
     <div class="panel chat-main">
       <div class="chat-main-head">
         <button
-          class="btn ghost chat-side-toggle"
+          v-if="!sidebarOpen"
+          class="chat-icon-btn"
           type="button"
-          :aria-expanded="sidebarOpen"
-          @click="sidebarOpen = !sidebarOpen"
+          data-tip="展开侧边栏"
+          aria-label="展开侧边栏"
+          @click="toggleSidebar"
         >
-          {{ sidebarOpen ? "隐藏侧边栏" : "展开侧边栏" }}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="4.5" width="7" height="15" rx="1.5" />
+            <rect x="13.5" y="4.5" width="7" height="15" rx="1.5" />
+          </svg>
         </button>
         <h3>对话预约</h3>
       </div>
@@ -311,6 +365,11 @@ onBeforeUnmount(() => document.removeEventListener("click", closeModelMenu));
                     就这间
                   </button>
                 </div>
+              </div>
+              <div v-else-if="card.type === 'booked'" class="card">
+                <div>已提交预约 #{{ card.booking_id }} {{ card.room_name }}</div>
+                <div class="muted" style="margin: 6px 0">{{ card.start_at }} ~ {{ card.end_at }}</div>
+                <button class="btn" @click="router.push('/bookings')">查看我的预约</button>
               </div>
               <div v-else class="card">
                 <div>{{ card.type === "form_fallback" ? "信息不足，建议改用表单" : "暂无合适房间" }}</div>

@@ -72,17 +72,22 @@ onMounted(load);
     </div>
     <button class="btn ghost" @click="load">筛选</button>
     <div class="error" v-if="error">{{ error }}</div>
-    <div class="grid two" style="margin-top: 16px">
-      <div v-for="room in rooms" :key="room.id" class="card">
+    <div class="room-grid">
+      <div v-for="room in rooms" :key="room.id" class="card room-card">
         <h4>{{ room.name }}</h4>
-        <div class="muted">
-          {{ room.campus }} · {{ room.building }}{{ room.floor }} · 容量 {{ room.capacity }}
+        <img v-if="room.image_url" class="room-photo" :src="room.image_url" :alt="room.name" />
+        <div v-else class="room-photo empty">暂无图片</div>
+        <div class="room-facts">
+          <div><span>校区</span><span>{{ room.campus }}</span></div>
+          <div><span>楼栋</span><span>{{ room.building }}</span></div>
+          <div><span>详细地址</span><span>{{ room.address || "—" }}</span></div>
+          <div><span>负责部门</span><span>{{ room.department || "—" }}</span></div>
+          <div><span>容量</span><span>{{ room.capacity }} 人</span></div>
         </div>
-        <div class="muted" v-if="room.address">{{ room.address }}</div>
         <div style="margin: 8px 0">
           <span class="tag" v-for="t in equipmentTags(room.equipment)" :key="t">{{ t }}</span>
         </div>
-        <p class="muted">{{ room.description }}</p>
+        <p class="muted room-desc">{{ room.description }}</p>
         <button class="btn" @click="book(room)">去预约</button>
       </div>
     </div>

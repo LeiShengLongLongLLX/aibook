@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -6,8 +7,14 @@ from app.db import get_db
 from app.repositories import room_repo
 from app.schemas import RoomOut, SlotOut
 from app.services.availability_service import search_slots
+from app.services.room_images import room_image_file, to_room_out
 
 router = APIRouter(prefix="/api", tags=["rooms"])
+
+
+@router.get("/room-images/{filename}")
+def get_room_image(filename: str) -> FileResponse:
+    return FileResponse(room_image_file(filename))
 
 
 @router.get("/rooms", response_model=list[RoomOut])
@@ -28,7 +35,7 @@ def list_rooms(
         need_microphone=need_microphone,
         campus=campus,
     )
-    return [RoomOut.model_validate(r) for r in rooms]
+    return [to_room_out(r) for r in rooms]
 
 
 @router.get("/availability", response_model=list[SlotOut])

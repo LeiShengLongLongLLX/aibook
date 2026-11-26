@@ -27,10 +27,12 @@ services:
       CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
       TZ: Asia/Shanghai
       AVATAR_DIR: /workspace/data/avatars
+      ROOM_IMAGE_DIR: /workspace/data/room-images
     ports:
       - "8000:8000"
     volumes:
       - avatardata:/workspace/data/avatars
+      - roomimages:/workspace/data/room-images
     depends_on:
       postgres:
         condition: service_healthy
@@ -55,3 +57,4 @@ services:
 volumes:
   pgdata:
   avatardata:
+  roomimages:
