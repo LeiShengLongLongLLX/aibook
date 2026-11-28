@@ -1,16 +1,20 @@
 <script setup>
 import { onMounted, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { api } from "../api";
+import { equipmentTags } from "../utils/dict";
 
 const rows = ref([]);
-const error = ref("");
-const success = ref("");
+const loading = ref(false);
 const editingId = ref(null);
 const importing = ref(false);
 const applying = ref(false);
 const previewFile = ref("");
 const previewRooms = ref([]);
-const uploadAccept = ".pdf,.doc,.docx,.txt,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const imageFile = ref(null);
+const imagePreview = ref("");
+const removeImage = ref(false);
+const activeTab = ref("add");
 
 const emptyForm = () => ({
   name: "",
@@ -20,35 +24,21 @@ const emptyForm = () => ({
   floor: "2F",
   address: "",
   department: "集成电路学院",
-  equipment: {
-    projector: true,
-    video: false,
-    whiteboard: false,
-    microphone: false,
-  },
+  equipment: { projector: true, video: false, whiteboard: false, microphone: false },
   description: "",
   is_active: true,
 });
 
 const form = ref(emptyForm());
-const imageFile = ref(null);
-const imagePreview = ref("");
-const removeImage = ref(false);
-
-function equipmentText(eq = {}) {
-  const parts = [];
-  if (eq.projector) parts.push("投影");
-  if (eq.video) parts.push("视频");
-  if (eq.whiteboard) parts.push("白板");
-  if (eq.microphone) parts.push("话筒");
-  return parts.join(" ") || "无";
-}
 
 async function load() {
+  loading.value = true;
   try {
     rows.value = await api.adminRooms();
   } catch (e) {
-    error.value = e.message;
+    ElMessage.error(e.message);
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -66,17 +56,8 @@ function dropImage() {
   removeImage.value = true;
 }
 
-function startCreate() {
-  editingId.value = null;
-  form.value = emptyForm();
-  clearImageChoice();
-  error.value = "";
-  success.value = "";
-}
-
-function onImage(event) {
-  const file = event.target.files?.[0];
-  event.target.value = "";
+function onImageChange(uploadFile) {
+  const file = uploadFile?.raw;
   if (!file) return;
   if (imagePreview.value.startsWith("blob:")) URL.revokeObjectURL(imagePreview.value);
   imageFile.value = file;
@@ -84,8 +65,15 @@ function onImage(event) {
   removeImage.value = false;
 }
 
+function startCreate() {
+  editingId.value = null;
+  form.value = emptyForm();
+  clearImageChoice();
+}
+
 function startEdit(room) {
   editingId.value = room.id;
+  activeTab.value = "add";
   form.value = {
     name: room.name,
     capacity: room.capacity,
@@ -105,40 +93,36 @@ function startEdit(room) {
   };
   clearImageChoice();
   imagePreview.value = room.image_url || "";
-  error.value = "";
-  success.value = "";
 }
 
 async function removeRoom(room) {
-  if (!window.confirm(`确定删除「${room.name}」？已有预约记录时无法删除。`)) return;
-  error.value = "";
-  success.value = "";
+  try {
+    await ElMessageBox.confirm(`确定删除「${room.name}」？已有预约记录时无法删除。`, "提示", { type: "warning" });
+  } catch {
+    return;
+  }
   try {
     await api.deleteRoom(room.id);
     if (editingId.value === room.id) startCreate();
-    success.value = "会议室已删除";
+    ElMessage.success("会议室已删除");
     await load();
   } catch (e) {
-    error.value = e.message;
+    ElMessage.error(e.message);
   }
 }
 
-async function onUpload(event) {
-  const file = event.target.files?.[0];
-  event.target.value = "";
-  if (!file) return;
-  error.value = "";
-  success.value = "";
+async function onUpload(options) {
+  const file = options.file;
   importing.value = true;
   try {
     const data = await api.importRoomsPreview(file);
     previewFile.value = data.filename || file.name;
     previewRooms.value = data.rooms || [];
-    success.value = `已从 ${previewFile.value} 识别 ${previewRooms.value.length} 间会议室，确认后写入`;
+    ElMessage.success(`已识别 ${previewRooms.value.length} 间会议室，请确认后写入`);
   } catch (e) {
     previewFile.value = "";
     previewRooms.value = [];
-    error.value = e.message;
+    ElMessage.error(e.message);
   } finally {
     importing.value = false;
   }
@@ -151,35 +135,32 @@ function clearPreview() {
 
 async function applyImport() {
   if (!previewRooms.value.length) return;
-  error.value = "";
-  success.value = "";
   applying.value = true;
   try {
     const result = await api.importRoomsApply(previewRooms.value);
-    success.value = `已写入知识库：新增 ${result.created}，更新 ${result.updated}`;
+    ElMessage.success(`已写入知识库：新增 ${result.created}，更新 ${result.updated}`);
     clearPreview();
     await load();
   } catch (e) {
-    error.value = e.message;
+    ElMessage.error(e.message);
   } finally {
     applying.value = false;
   }
 }
 
 async function save() {
-  error.value = "";
-  success.value = "";
   try {
     let saved;
     if (editingId.value) {
       saved = await api.updateRoom(editingId.value, form.value);
-      success.value = "会议室已更新";
+      ElMessage.success("会议室已更新");
     } else {
       const { is_active, ...payload } = form.value;
       saved = await api.createRoom(payload);
-      success.value = "会议室已新增";
+      ElMessage.success("会议室已新增");
     }
-    if (removeImage.value && !imageFile.value && editingId.value) {
+    // 图片：先处理移除，再上传新图
+    if (editingId.value && removeImage.value && !imageFile.value) {
       await api.deleteRoomImage(editingId.value);
     }
     if (imageFile.value && saved?.id) {
@@ -187,8 +168,9 @@ async function save() {
     }
     startCreate();
     await load();
+    activeTab.value = "list";
   } catch (e) {
-    error.value = e.message;
+    ElMessage.error(e.message);
   }
 }
 
@@ -196,118 +178,227 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="panel">
-    <h3>管理会议室（本地知识库）</h3>
-    <p class="muted">仅管理员可访问。这里的数据会用于对话查房与列表展示。</p>
-
-    <h4>从文档补充会议室</h4>
-    <p class="muted">上传 PDF、Word、TXT 或 Excel。系统先抽出文字，再交给外部大模型整理成会议室字段。确认预览后才会写入。</p>
-    <div class="field">
-      <label>上传文档（PDF、Word、TXT、Excel）</label>
-      <input type="file" :accept="uploadAccept" :disabled="importing || applying" @change="onUpload" />
+  <div class="page-card">
+    <h3 class="section-title">会议室管理</h3>
+    <el-tabs v-model="activeTab">
+      <el-tab-pane label="新增会议室" name="add">
+        <div class="inner-box">
+        <h4 class="sub-title">从文档补充会议室</h4>
+    <p class="muted">上传 PDF / Word / TXT / Excel，系统先抽出文字，再交给大模型整理成会议室字段，确认预览后才会写入。</p>
+    <div class="form-wrap" style="margin-bottom: 16px">
+      <el-form label-width="90px">
+        <el-row :gutter="16">
+          <el-col :span="24">
+            <el-form-item label="上传文档" class="upload-item">
+              <el-upload
+                :show-file-list="false"
+                accept=".pdf,.doc,.docx,.txt,.xlsx"
+                :http-request="onUpload"
+                :disabled="importing || applying"
+                style="width: 100%"
+              >
+                <div class="upload-box">
+                  <el-icon><Upload /></el-icon>
+                  <span>{{ importing ? "正在解析文档..." : "点击上传文档（PDF / Word / TXT / Excel）" }}</span>
+                </div>
+              </el-upload>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
     </div>
-    <p class="muted" v-if="importing">正在解析文档...</p>
 
-    <div v-if="previewRooms.length" style="margin-bottom: 16px">
+    <template v-if="previewRooms.length">
       <p class="muted">来自 {{ previewFile }}。同名会议室会更新，新名称会新增。</p>
-      <table class="table">
-        <thead>
-          <tr><th>名称</th><th>容量</th><th>位置</th><th>设备</th><th>说明</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="room in previewRooms" :key="room.name">
-            <td>{{ room.name }}</td>
-            <td>{{ room.capacity }}</td>
-            <td>{{ room.campus }} {{ room.building }}{{ room.floor }}</td>
-            <td>{{ equipmentText(room.equipment) }}</td>
-            <td>{{ room.description }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        <button class="btn" :disabled="applying" @click="applyImport">
-          {{ applying ? "写入中..." : "写入知识库" }}
-        </button>
-        <button class="btn ghost" :disabled="applying" @click="clearPreview">取消</button>
+      <el-table :data="previewRooms" size="small" border style="margin-bottom: 12px">
+        <el-table-column prop="name" label="名称" min-width="160" />
+        <el-table-column prop="capacity" label="容量" width="70" align="center" />
+        <el-table-column label="位置" min-width="200">
+          <template #default="{ row }">{{ row.campus }} {{ row.building }}{{ row.floor }}</template>
+        </el-table-column>
+        <el-table-column label="设备" min-width="140">
+          <template #default="{ row }">{{ equipmentTags(row.equipment).join(" ") || "无" }}</template>
+        </el-table-column>
+        <el-table-column prop="description" label="说明" min-width="160" show-overflow-tooltip />
+      </el-table>
+      <div class="center" style="margin-bottom: 16px">
+        <el-button type="primary" :loading="applying" @click="applyImport">确认写入</el-button>
+        <el-button :disabled="applying" @click="clearPreview">取消</el-button>
+      </div>
+    </template>
+        </div>
+
+        <div class="inner-box">
+        <h4 class="sub-title">{{ editingId ? "编辑会议室" : "新增会议室" }}</h4>
+    <div class="form-wrap">
+      <el-form label-width="90px">
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="名称"><el-input v-model="form.name" placeholder="四楼8433会议室" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="容量"><el-input-number v-model="form.capacity" :min="1" :max="200" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="校区"><el-input v-model="form.campus" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="楼栋"><el-input v-model="form.building" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="楼层"><el-input v-model="form.floor" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="负责部门"><el-input v-model="form.department" /></el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="详细地址"><el-input v-model="form.address" /></el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="说明"><el-input v-model="form.description" /></el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="设备">
+              <el-checkbox v-model="form.equipment.projector">投影</el-checkbox>
+              <el-checkbox v-model="form.equipment.video">视频会议</el-checkbox>
+              <el-checkbox v-model="form.equipment.whiteboard">白板</el-checkbox>
+              <el-checkbox v-model="form.equipment.microphone">话筒</el-checkbox>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="会议室图片" class="image-item">
+              <div class="room-image-box">
+                <div class="room-image-preview">
+                  <img v-if="imagePreview" :src="imagePreview" alt="会议室图片" />
+                  <div v-else class="room-image-empty">暂无图片</div>
+                </div>
+                <div class="room-image-actions">
+                  <el-upload
+                    :show-file-list="false"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    :auto-upload="false"
+                    :on-change="onImageChange"
+                  >
+                    <el-button>{{ imagePreview ? "更换图片" : "上传图片" }}</el-button>
+                  </el-upload>
+                  <el-button v-if="imagePreview" @click="dropImage">移除图片</el-button>
+                </div>
+              </div>
+            </el-form-item>
+          </el-col>
+          <el-col v-if="editingId" :span="24">
+            <el-form-item label="启用">
+              <el-switch v-model="form.is_active" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <div class="center" style="margin-top: 4px">
+        <el-button type="primary" @click="save">{{ editingId ? "保存修改" : "新增会议室" }}</el-button>
+        <el-button v-if="editingId" @click="startCreate">取消编辑</el-button>
       </div>
     </div>
-
-    <div class="grid two">
-      <div class="field"><label>名称</label><input v-model="form.name" placeholder="四楼8433会议室" /></div>
-      <div class="field"><label>容量</label><input v-model.number="form.capacity" type="number" /></div>
-      <div class="field"><label>校区</label><input v-model="form.campus" /></div>
-      <div class="field"><label>楼栋</label><input v-model="form.building" /></div>
-      <div class="field"><label>楼层</label><input v-model="form.floor" /></div>
-      <div class="field"><label>负责部门</label><input v-model="form.department" /></div>
-      <div class="field" style="grid-column: 1 / -1">
-        <label>详细地址</label>
-        <input v-model="form.address" />
       </div>
-      <div class="field" style="grid-column: 1 / -1">
-        <label>说明</label>
-        <input v-model="form.description" />
-      </div>
-      <div class="field" style="grid-column: 1 / -1">
-        <label>会议室图片</label>
-        <img v-if="imagePreview" class="room-form-photo" :src="imagePreview" alt="会议室图片预览" />
-        <div v-else class="room-photo empty">暂无图片</div>
-        <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" @change="onImage" />
-        <button
-          v-if="imagePreview"
-          class="btn ghost"
-          type="button"
-          @click="dropImage"
-        >
-          移除图片
-        </button>
-      </div>
-    </div>
 
-    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px">
-      <label style="display:flex;gap:6px;align-items:center">
-        <input v-model="form.equipment.projector" type="checkbox" /> 投影
-      </label>
-      <label style="display:flex;gap:6px;align-items:center">
-        <input v-model="form.equipment.video" type="checkbox" /> 视频会议
-      </label>
-      <label style="display:flex;gap:6px;align-items:center">
-        <input v-model="form.equipment.whiteboard" type="checkbox" /> 白板
-      </label>
-      <label style="display:flex;gap:6px;align-items:center">
-        <input v-model="form.equipment.microphone" type="checkbox" /> 话筒
-      </label>
-      <label v-if="editingId" style="display:flex;gap:6px;align-items:center">
-        <input v-model="form.is_active" type="checkbox" /> 启用
-      </label>
-    </div>
+      </el-tab-pane>
 
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn" @click="save">{{ editingId ? "保存修改" : "新增会议室" }}</button>
-      <button class="btn ghost" v-if="editingId" @click="startCreate">取消编辑</button>
-    </div>
-
-    <div class="error" v-if="error">{{ error }}</div>
-    <div class="ok" v-if="success">{{ success }}</div>
-
-    <table class="table" style="margin-top: 16px">
-      <thead>
-        <tr><th>名称</th><th>容量</th><th>校区/位置</th><th>设备配置</th><th>状态</th><th>操作</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="r in rows" :key="r.id">
-          <td>{{ r.name }}</td>
-          <td>{{ r.capacity }}</td>
-          <td>{{ r.campus }} {{ r.building }}{{ r.floor }}</td>
-          <td>{{ equipmentText(r.equipment) }}</td>
-          <td>{{ r.is_active ? "启用" : "停用" }}</td>
-          <td>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn ghost" @click="startEdit(r)">编辑</button>
-              <button class="btn danger" v-if="editingId === r.id" @click="removeRoom(r)">删除</button>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+      <el-tab-pane label="会议室管理" name="list">
+        <el-table v-loading="loading" :data="rows" stripe>
+      <el-table-column prop="name" label="名称" min-width="160" />
+      <el-table-column prop="capacity" label="容量" width="80" align="center" />
+      <el-table-column label="位置" min-width="200">
+        <template #default="{ row }">{{ row.campus }} {{ row.building }}{{ row.floor }}</template>
+      </el-table-column>
+      <el-table-column label="设备" min-width="140">
+        <template #default="{ row }">{{ equipmentTags(row.equipment).join(" ") || "无" }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="80" align="center">
+        <template #default="{ row }">
+          <el-tag :type="row.is_active ? 'success' : 'info'" size="small">{{ row.is_active ? "启用" : "停用" }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="130" align="center">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="startEdit(row)">编辑</el-button>
+          <el-button link type="danger" @click="removeRoom(row)">删除</el-button>
+        </template>
+      </el-table-column>
+        </el-table>
+      </el-tab-pane>
+    </el-tabs>
   </div>
 </template>
+
+<style scoped>
+.muted {
+  color: #909399;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.center {
+  text-align: center;
+}
+.sub-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+}
+.inner-box {
+  border: 1px solid #e5eaf1;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.upload-item {
+  align-items: center;
+}
+.upload-item :deep(.el-form-item__label) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.image-item {
+  align-items: center;
+}
+.image-item :deep(.el-form-item__label) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.room-image-box {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.room-image-preview {
+  width: 320px;
+  height: 200px;
+  border: 1px dashed #c0c4cc;
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f7f9fc;
+}
+.room-image-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.room-image-empty {
+  color: #c0c4cc;
+  font-size: 13px;
+}
+.room-image-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.room-image-actions :deep(.el-upload) {
+  display: inline-block;
+  width: auto;
+}
+</style>

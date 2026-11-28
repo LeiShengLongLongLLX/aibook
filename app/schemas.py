@@ -1,5 +1,5 @@
-from datetime import datetime
-from typing import Any
+from datetime import datetime, timezone
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -24,7 +24,9 @@ class RegisterIn(BaseModel):
 
 
 class ChangePasswordIn(BaseModel):
-    employee_no: str
+    model_config = {"extra": "forbid"}
+
+    current_password: str = Field(min_length=1, max_length=64)
     new_password: str = Field(min_length=6, max_length=64)
 
 
@@ -44,6 +46,53 @@ class UserOut(BaseModel):
     @classmethod
     def _blank(cls, value: Any) -> str:
         return "" if value is None else str(value)
+
+
+UserRole = Literal["employee", "admin"]
+
+
+class AdminUserOut(BaseModel):
+    id: int
+    employee_no: str
+    name: str
+    role: UserRole
+    can_promote: bool
+    can_revoke: bool
+
+
+class UserRoleUpdate(BaseModel):
+    role: UserRole
+
+
+class UserRegistrationOut(BaseModel):
+    user_id: int
+    employee_no: str
+    name: str
+    created_at: datetime
+    source: Literal["registration", "seed", "existing"]
+
+    model_config = {"from_attributes": True}
+
+    @field_validator("created_at")
+    @classmethod
+    def _timezone(cls, value: datetime) -> datetime:
+        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+class UserRoleChangeOut(BaseModel):
+    id: int
+    actor_employee_no: str
+    target_employee_no: str
+    previous_role: UserRole
+    new_role: UserRole
+    changed_at: datetime
+
+    model_config = {"from_attributes": True}
+
+    @field_validator("changed_at")
+    @classmethod
+    def _timezone(cls, value: datetime) -> datetime:
+        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
 
 
 class ProfileUpdate(BaseModel):

@@ -1,0 +1,14 @@
+{
+  "name": "AIBook 会议室智能预约助手",
+  "appid": "",
+  "description": "AIBook 会议室预约平台",
+  "versionName": "0.2.0",
+  "versionCode": "200",
+  "uniStatistics": { "enable": false },
+  "mp-weixin": {
+    "appid": "touristappid",
+    "setting": { "urlCheck": false },
+    "usingComponents": true
+  },
+  "vueVersion": "3"
+}

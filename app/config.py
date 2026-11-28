@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./aibook.db"
     secret_key: str = "demo-secret-change-me"
     access_token_expire_minutes: int = 120
+    admin_role_manager_employee_no: str = ""
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model: str = "deepseek-flash"

@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
-from app.api import admin, auth, bookings, chat, rooms
+from app.api import admin, admin_users, auth, bookings, chat, rooms
 from app.api.deps import get_current_user
 from app.config import get_settings
 from app.db import get_db
@@ -32,6 +32,7 @@ app.include_router(rooms.router)
 app.include_router(bookings.router)
 app.include_router(chat.router)
 app.include_router(admin.router)
+app.include_router(admin_users.router)
 
 
 @app.get("/api/me", response_model=UserOut)

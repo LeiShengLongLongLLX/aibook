@@ -3,6 +3,7 @@ from sqlalchemy import select
 from app.db import SessionLocal, init_db
 from app.domain.equipment import normalize_equipment
 from app.models import Room, User
+from app.repositories.user_repo import add_registered_user
 from app.services.security import hash_password
 
 # 集成电路学院会议室（讨论室）— 将军路校区
@@ -96,14 +97,16 @@ def seed() -> None:
         for employee_no, name, role, department in users:
             exists = db.scalar(select(User).where(User.employee_no == employee_no))
             if not exists:
-                db.add(
+                add_registered_user(
+                    db,
                     User(
                         employee_no=employee_no,
                         name=name,
                         password_hash=hash_password("123456"),
                         role=role,
                         department=department,
-                    )
+                    ),
+                    source="seed",
                 )
 
         keep_names = {item["name"] for item in IC_ROOMS}

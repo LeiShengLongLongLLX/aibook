@@ -1,6 +1,7 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { ElMessageBox } from "element-plus";
 import { api, chatStream } from "../api";
 
 const router = useRouter();
@@ -13,17 +14,16 @@ const ready = ref(false);
 const historyError = ref("");
 const logEl = ref(null);
 const keyword = ref("");
-const searchOpen = ref(false);
-const searchEl = ref(null);
 const sidebarOpen = ref(true);
+
 const visibleSessions = computed(() => {
   const query = keyword.value.trim().toLowerCase();
   if (!query) return sessions.value;
   return sessions.value.filter((item) => (item.title || "").toLowerCase().includes(query));
 });
+
 const drafts = {};
 const provider = ref("deepseek");
-const modelOpen = ref(false);
 const models = [
   { id: "deepseek", label: "DeepSeek" },
   { id: "qwen", label: "Qwen" },
@@ -33,29 +33,6 @@ const currentModel = computed(() => models.find((item) => item.id === provider.v
 
 function chooseModel(id) {
   provider.value = id;
-  modelOpen.value = false;
-}
-
-function closeModelMenu() {
-  modelOpen.value = false;
-}
-
-async function toggleSearch() {
-  searchOpen.value = !searchOpen.value;
-  if (!searchOpen.value) {
-    keyword.value = "";
-    return;
-  }
-  await nextTick();
-  searchEl.value?.focus();
-}
-
-function toggleSidebar() {
-  sidebarOpen.value = !sidebarOpen.value;
-  if (!sidebarOpen.value) {
-    searchOpen.value = false;
-    keyword.value = "";
-  }
 }
 
 function normalizeMessage(item) {
@@ -129,9 +106,7 @@ async function createChat() {
   if (loading.value) return;
   const current = sessions.value.find((item) => item.id === activeId.value);
   const untouched =
-    current &&
-    current.title === "新对话" &&
-    !messages.value.some((item) => item.role === "user");
+    current && current.title === "新对话" && !messages.value.some((item) => item.role === "user");
   if (untouched && !input.value.trim()) return;
   stashDraft();
   historyError.value = "";
@@ -148,7 +123,11 @@ async function createChat() {
 
 async function removeSession(item) {
   if (loading.value) return;
-  if (!window.confirm("删除这条聊天记录？")) return;
+  try {
+    await ElMessageBox.confirm("删除这条聊天记录？", "提示", { type: "warning" });
+  } catch {
+    return;
+  }
   historyError.value = "";
   try {
     await api.deleteChatSession(item.id);
@@ -242,180 +221,116 @@ async function send() {
   }
 }
 
-onMounted(() => {
-  document.addEventListener("click", closeModelMenu);
-  loadSessions();
-});
-onBeforeUnmount(() => document.removeEventListener("click", closeModelMenu));
+onMounted(loadSessions);
 </script>
 
 <template>
-  <div class="chat-layout" :class="{ collapsed: !sidebarOpen }">
-    <aside v-show="sidebarOpen" class="panel chat-sidebar">
-      <div class="chat-side-head">
-        <h3 class="chat-side-title">聊天记录</h3>
-        <div class="chat-tool-row">
-          <button
-            class="chat-icon-btn"
-            :class="{ active: searchOpen }"
-            type="button"
-            data-tip="搜索对话"
-            aria-label="搜索对话"
-            @click="toggleSearch"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="10.5" cy="10.5" r="6.25" />
-              <path d="M15.2 15.2 20 20" />
-            </svg>
-          </button>
-          <button
-            class="chat-icon-btn"
-            type="button"
-            data-tip="隐藏侧边栏"
-            aria-label="隐藏侧边栏"
-            @click="toggleSidebar"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3.5" y="4.5" width="7" height="15" rx="1.5" />
-              <rect x="13.5" y="4.5" width="7" height="15" rx="1.5" />
-            </svg>
-          </button>
-        </div>
-      </div>
-      <div v-if="searchOpen" class="chat-search-pop">
-        <input ref="searchEl" v-model="keyword" type="search" placeholder="搜索对话" />
-      </div>
-      <button class="btn chat-new" type="button" :disabled="loading" @click="createChat">新对话</button>
-      <div v-if="historyError" class="error">{{ historyError }}</div>
-      <div v-if="!ready" class="muted">正在加载聊天记录...</div>
-      <div v-else class="chat-list">
+  <div class="chat-shell" :class="{ collapsed: !sidebarOpen }">
+    <div v-show="sidebarOpen" class="chat-side">
+      <el-input v-model="keyword" placeholder="搜索对话" clearable :prefix-icon="'Search'" />
+      <el-button type="primary" style="width: 100%" :disabled="loading" @click="createChat">新对话</el-button>
+      <div v-if="historyError" class="error-text">{{ historyError }}</div>
+      <div v-if="!ready" class="state">正在加载聊天记录...</div>
+      <div v-else class="chat-side-list">
         <div
           v-for="item in visibleSessions"
           :key="item.id"
           class="chat-item"
           :class="{ active: item.id === activeId }"
-          role="button"
-          tabindex="0"
           @click="openSession(item.id)"
-          @keydown.enter="openSession(item.id)"
         >
           <div class="chat-item-title">{{ item.title }}</div>
           <div class="chat-item-meta">
-            <span class="muted">{{ formatTime(item.updated_at) }}</span>
-            <button
-              class="text-link"
-              type="button"
-              :disabled="loading"
-              @click.stop="removeSession(item)"
-              @keydown.stop
-            >
+            <span>{{ formatTime(item.updated_at) }}</span>
+            <el-button link type="danger" size="small" :disabled="loading" @click.stop="removeSession(item)">
               删除
-            </button>
+            </el-button>
           </div>
         </div>
-        <div v-if="!sessions.length" class="muted">还没有聊天记录</div>
-        <div v-else-if="!visibleSessions.length" class="muted">没有匹配的对话</div>
+        <div v-if="!sessions.length" class="state">还没有聊天记录</div>
+        <div v-else-if="!visibleSessions.length" class="state">没有匹配的对话</div>
       </div>
-    </aside>
+    </div>
 
-    <div class="panel chat-main">
+    <div class="chat-main">
       <div class="chat-main-head">
-        <button
-          v-if="!sidebarOpen"
-          class="chat-icon-btn"
-          type="button"
-          data-tip="展开侧边栏"
-          aria-label="展开侧边栏"
-          @click="toggleSidebar"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3.5" y="4.5" width="7" height="15" rx="1.5" />
-            <rect x="13.5" y="4.5" width="7" height="15" rx="1.5" />
-          </svg>
-        </button>
-        <h3>对话预约</h3>
+        <el-button text :icon="sidebarOpen ? 'Fold' : 'Expand'" @click="sidebarOpen = !sidebarOpen">
+          {{ sidebarOpen ? "隐藏侧边栏" : "展开侧边栏" }}
+        </el-button>
+        <span class="chat-title">对话预约</span>
       </div>
+
       <div class="chat-log" ref="logEl">
-        <div v-for="(m, idx) in messages" :key="m.id || idx" class="bubble" :class="m.role">
-          <div>{{ m.text }}</div>
-          <div v-if="m.cards?.length" class="cards">
-            <template v-for="(card, cidx) in m.cards" :key="cidx">
-              <div v-if="card.type === 'recommend'" class="grid">
-                <div v-for="item in card.items" :key="item.room_id" class="card">
-                  <h4>{{ item.room_name }}</h4>
-                  <div class="muted">
-                    {{ item.campus }} {{ item.building }}{{ item.floor }} · 容量 {{ item.capacity }}
-                    <template v-if="item.equipment?.projector"> · 投影</template>
-                    <template v-if="item.equipment?.video"> · 视频</template>
-                    <template v-if="item.equipment?.microphone"> · 话筒</template>
-                  </div>
-                  <div>{{ item.reason }}</div>
-                  <div class="muted" style="margin: 6px 0">
-                    {{ item.start_at }} ~ {{ item.end_at }}
-                  </div>
-                  <button
-                    class="btn"
-                    @click="
-                      goConfirm({
-                        ...item,
-                        people: card.slots?.people || 1,
-                      })
-                    "
-                  >
-                    就这间
-                  </button>
-                </div>
-              </div>
-              <div v-else-if="card.type === 'booked'" class="card">
-                <div>已提交预约 #{{ card.booking_id }} {{ card.room_name }}</div>
-                <div class="muted" style="margin: 6px 0">{{ card.start_at }} ~ {{ card.end_at }}</div>
-                <button class="btn" @click="router.push('/bookings')">查看我的预约</button>
-              </div>
-              <div v-else class="card">
-                <div>{{ card.type === "form_fallback" ? "信息不足，建议改用表单" : "暂无合适房间" }}</div>
-                <button class="btn ghost" style="margin-top: 8px" @click="goForm(card.slots)">
-                  打开表单
-                </button>
-              </div>
-            </template>
-          </div>
-        </div>
-      </div>
-      <div class="field">
-        <textarea
-          v-model="input"
-          rows="3"
-          placeholder="例如：帮我约明天下午，8个人，要投影，大概一小时"
-          @keydown.ctrl.enter="send"
-        />
-      </div>
-      <div class="send-row">
-        <button class="btn" :disabled="loading || !activeId" @click="send">
-          {{ loading ? "思考中..." : "发送" }}
-        </button>
-        <div class="model-picker" @click.stop>
-          <button
-            type="button"
-            class="model-btn"
-            :class="{ open: modelOpen }"
-            :disabled="loading"
-            @click="modelOpen = !modelOpen"
+        <div v-for="(m, idx) in messages" :key="m.id || idx" class="msg" :class="m.role">
+          <el-avatar
+            :size="36"
+            class="msg-avatar"
+            :style="m.role === 'user' ? 'background:#1f6feb;color:#fff' : 'background:#e8f0fe;color:#1f6feb'"
           >
-            {{ currentModel.label }}
-            <span class="caret" aria-hidden="true"></span>
-          </button>
-          <div v-if="modelOpen" class="model-menu">
-            <button
-              v-for="item in models"
-              :key="item.id"
-              type="button"
-              :class="{ active: provider === item.id }"
-              @click="chooseModel(item.id)"
-            >
-              {{ item.label }}
-            </button>
+            {{ m.role === 'user' ? '我' : 'AI' }}
+          </el-avatar>
+          <div class="msg-body">
+            <div class="msg-name">{{ m.role === 'user' ? '我' : 'AI 助手' }}</div>
+            <div class="bubble" :class="m.role === 'user' ? 'user' : 'bot'">
+              <div>{{ m.text }}</div>
+              <div v-if="m.cards?.length" class="recommend-grid">
+                <template v-for="(card, cidx) in m.cards" :key="cidx">
+                  <template v-if="card.type === 'recommend'">
+                    <el-card v-for="item in card.items" :key="item.room_id" shadow="hover">
+                      <template #header>
+                        <span style="font-weight: 500">{{ item.room_name }}</span>
+                      </template>
+                      <div class="muted">
+                        {{ item.campus }} {{ item.building }}{{ item.floor }} · 容量 {{ item.capacity }}
+                        <template v-if="item.equipment?.projector"> · 投影</template>
+                        <template v-if="item.equipment?.video"> · 视频</template>
+                        <template v-if="item.equipment?.microphone"> · 话筒</template>
+                      </div>
+                      <div class="muted">{{ item.reason }}</div>
+                      <div class="muted" style="margin: 6px 0">{{ item.start_at }} ~ {{ item.end_at }}</div>
+                      <el-button
+                        type="primary"
+                        @click="goConfirm({ ...item, people: card.slots?.people || 1 })"
+                      >
+                        就这间
+                      </el-button>
+                    </el-card>
+                  </template>
+                  <el-card v-else shadow="hover">
+                    <div>{{ card.type === "form_fallback" ? "信息不足，建议改用表单" : "暂无合适房间" }}</div>
+                    <el-button style="margin-top: 8px" @click="goForm(card.slots)">打开表单</el-button>
+                  </el-card>
+                </template>
+              </div>
+            </div>
           </div>
         </div>
+      </div>
+
+      <el-input
+        v-model="input"
+        type="textarea"
+        :rows="3"
+        placeholder="例如：帮我约明天下午，8个人，要投影，大概一小时"
+        @keydown.ctrl.enter="send"
+      />
+      <div class="send-row">
+        <el-button type="primary" style="min-width: 96px" :loading="loading" :disabled="!activeId" @click="send">
+          {{ loading ? "思考中..." : "发送" }}
+        </el-button>
+        <el-dropdown trigger="click" @command="chooseModel">
+          <el-button :disabled="loading">
+            {{ currentModel.label }}
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="item in models" :key="item.id" :command="item.id">
+                {{ item.label }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
   </div>

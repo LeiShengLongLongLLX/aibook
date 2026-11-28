@@ -1,17 +1,22 @@
 <script setup>
 import { onMounted, ref } from "vue";
+import { ElMessage } from "element-plus";
 import { api } from "../api";
+import { formatRange, toDateInputValue } from "../utils/date";
+import { dictLabel, dictTagType } from "../utils/dict";
 
-const date = ref(new Date().toISOString().slice(0, 10));
+const date = ref(toDateInputValue(new Date()));
 const blocks = ref([]);
-const error = ref("");
+const loading = ref(false);
 
 async function load() {
-  error.value = "";
+  loading.value = true;
   try {
     blocks.value = await api.calendar(date.value);
   } catch (e) {
-    error.value = e.message;
+    ElMessage.error(e.message);
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -19,28 +24,24 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="panel">
-    <h3>当天占用</h3>
-    <div class="field" style="max-width: 240px">
-      <label>日期</label>
-      <input v-model="date" type="date" @change="load" />
+  <div class="page-card">
+    <h3 class="section-title">当天占用</h3>
+    <div class="toolbar">
+      <el-date-picker v-model="date" type="date" value-format="YYYY-MM-DD" @change="load" />
+      <el-button @click="load">刷新</el-button>
     </div>
-    <div class="error" v-if="error">{{ error }}</div>
-    <table class="table">
-      <thead>
-        <tr><th>房间</th><th>主题</th><th>时间</th><th>状态</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="b in blocks" :key="`${b.room_id}-${b.booking_id}`">
-          <td>{{ b.room_name }}</td>
-          <td>{{ b.title }}</td>
-          <td>{{ b.start_at }} ~ {{ b.end_at }}</td>
-          <td>{{ b.status }}</td>
-        </tr>
-        <tr v-if="!blocks.length">
-          <td colspan="4" class="muted">当天暂无预约</td>
-        </tr>
-      </tbody>
-    </table>
+    <el-table v-loading="loading" :data="blocks" stripe>
+      <el-table-column prop="room_name" label="房间" min-width="160" />
+      <el-table-column prop="title" label="主题" min-width="140" />
+      <el-table-column label="时间" min-width="220">
+        <template #default="{ row }">{{ formatRange(row.start_at, row.end_at) }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="90" align="center">
+        <template #default="{ row }">
+          <el-tag :type="dictTagType('booking_status', row.status)">{{ dictLabel('booking_status', row.status) }}</el-tag>
+        </template>
+      </el-table-column>
+    </el-table>
+    <el-empty v-if="!loading && !blocks.length" description="当天暂无预约" />
   </div>
 </template>

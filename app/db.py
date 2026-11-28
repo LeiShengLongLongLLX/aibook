@@ -76,11 +76,24 @@ def init_db() -> None:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
 
     if _rooms_schema_outdated():
-        Base.metadata.drop_all(bind=engine)
+        from app.models import Booking, Room
+
+        Base.metadata.drop_all(bind=engine, tables=[Booking.__table__, Room.__table__])
 
     Base.metadata.create_all(bind=engine)
     _ensure_room_columns()
     _ensure_user_columns()
+
+    with engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO user_registrations (user_id, employee_no, name, created_at, source)
+            SELECT id, employee_no, name, created_at, 'existing'
+            FROM users
+            WHERE NOT EXISTS (
+                SELECT 1 FROM user_registrations WHERE user_registrations.user_id = users.id
+            )
+            ON CONFLICT (user_id) DO NOTHING
+        """))
 
     if settings.database_url.startswith("postgresql"):
         with engine.begin() as conn:

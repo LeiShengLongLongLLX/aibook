@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -23,6 +24,8 @@ def login(payload: LoginIn, db: Session = Depends(get_db)) -> TokenOut:
 @router.post("/register", response_model=UserOut, status_code=201)
 def register(payload: RegisterIn, db: Session = Depends(get_db)) -> UserOut:
     employee_no = payload.employee_no.strip()
+    if len(employee_no) < 3 or not payload.name.strip():
+        raise HTTPException(status_code=400, detail="请填写有效的账号和姓名")
     if user_repo.get_by_employee_no(db, employee_no):
         raise HTTPException(status_code=400, detail="该账号已存在")
     user = User(
@@ -32,18 +35,28 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)) -> UserOut:
         role="employee",  # 注册只能创建普通账户
         department=payload.department.strip() or "集成电路学院",
     )
-    return to_user_out(user_repo.create_user(db, user))
+    try:
+        return to_user_out(user_repo.create_user(db, user))
+    except IntegrityError as exc:
+        db.rollback()
+        if user_repo.get_by_employee_no(db, employee_no):
+            raise HTTPException(status_code=400, detail="该账号已存在") from exc
+        raise
 
 
 @router.post("/change-password")
-def change_password(payload: ChangePasswordIn, db: Session = Depends(get_db)) -> dict:
-    user = user_repo.get_by_employee_no(db, payload.employee_no.strip())
-    if not user:
-        raise HTTPException(status_code=400, detail="账号不存在")
+def change_password(
+    payload: ChangePasswordIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="当前密码错误")
     if verify_password(payload.new_password, user.password_hash):
         raise HTTPException(status_code=400, detail="新密码不能与原密码相同")
-    user_repo.update_password(db, user, hash_password(payload.new_password))
-    return {"ok": True, "message": "密码已修改，请使用新密码登录"}
+    if not user_repo.update_password(db, user, hash_password(payload.new_password)):
+        raise HTTPException(status_code=409, detail="密码已发生变化，请重试")
+    return {"ok": True, "message": "密码已修改"}
 
 
 @router.get("/me", response_model=UserOut)

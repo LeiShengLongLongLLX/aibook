@@ -1,18 +1,6 @@
 const TOKEN_KEY = "aibook_token";
 const USER_KEY = "aibook_user";
 
-function randomId() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY) || "";
 }
@@ -93,10 +81,18 @@ export const api = {
     request("/api/bookings", {
       method: "POST",
       body: JSON.stringify(payload),
-      headers: { "Idempotency-Key": idempotencyKey || randomId() },
+      headers: { "Idempotency-Key": idempotencyKey || crypto.randomUUID() },
     }),
   cancelBooking: (id) => request(`/api/bookings/${id}/cancel`, { method: "POST" }),
   adminRooms: () => request("/api/admin/rooms"),
+  adminUsers: () => request("/api/admin/users"),
+  userRegistrations: () => request("/api/admin/users/registrations"),
+  userRoleChanges: () => request("/api/admin/users/role-changes"),
+  changeUserRole: (id, role) =>
+    request(`/api/admin/users/${id}/role`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
   createRoom: (payload) =>
     request("/api/admin/rooms", { method: "POST", body: JSON.stringify(payload) }),
   updateRoom: (id, payload) =>
