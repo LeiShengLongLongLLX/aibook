@@ -1,12 +1,17 @@
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { confirmAction, displayDateTime, formatRange, useRouter } from "../platform";
-import { api, chatStream } from "../api";
+import { api, assetUrl, chatStream, getUserCache } from "../api";
 
 defineOptions({ options: { styleIsolation: "apply-shared" } });
 
 const router = useRouter();
+const user = ref(getUserCache());
+const avatarSrc = computed(() => assetUrl(user.value?.avatar_url) || "/static/default-avatar.svg");
 const input = ref("");
+const listening = ref(false);
+let speechManager = null;
+let voicePrefix = "";
 const messages = ref([]);
 const sessions = ref([]);
 const activeId = ref(null);
@@ -175,8 +180,54 @@ function goForm(slots = {}) {
   router.push("/bookings/new", { ...slots, need_projector: slots.need_projector ? "1" : "0" });
 }
 
+function applySpeech(spoken) {
+  if (!spoken) return;
+  const joiner = voicePrefix && !/[\s，。！？、]$/.test(voicePrefix) ? "，" : "";
+  input.value = `${voicePrefix}${joiner}${spoken}`;
+}
+
+function speechPlugin() {
+  try {
+    return typeof requirePlugin === "function" ? requirePlugin("WechatSI") : null;
+  } catch {
+    return null;
+  }
+}
+
+function stopVoice() {
+  if (listening.value) speechManager?.stop();
+}
+
+function toggleVoice() {
+  if (loading.value) return;
+  if (listening.value) {
+    stopVoice();
+    return;
+  }
+  const plugin = speechPlugin();
+  if (!plugin?.getRecordRecognitionManager) {
+    uni.showToast({ title: "当前微信环境不能把语音转成文字", icon: "none" });
+    return;
+  }
+  const manager = plugin.getRecordRecognitionManager();
+  speechManager = manager;
+  voicePrefix = input.value;
+  manager.onRecognize = (result) => applySpeech(result.result || "");
+  manager.onStop = (result) => {
+    listening.value = false;
+    applySpeech(result.result || "");
+  };
+  manager.onError = () => {
+    listening.value = false;
+    uni.showToast({ title: "语音识别失败，请改用文字输入", icon: "none" });
+  };
+  listening.value = true;
+  manager.start({ duration: 60000, lang: "zh_CN" });
+}
+
 async function send() {
   const text = input.value.trim();
+  stopVoice();
   if (!text || loading.value) return;
   if (!activeId.value) await createChat();
   const conversationId = activeId.value;
@@ -217,7 +268,11 @@ async function send() {
   }
 }
 
-onMounted(loadSessions);
+onMounted(() => {
+  loadSessions();
+  api.me().then((me) => { user.value = me; }).catch(() => {});
+});
+onBeforeUnmount(stopVoice);
 </script>
 
 <template>
@@ -266,7 +321,8 @@ onMounted(loadSessions);
       <view v-if="historyError" class="error">{{ historyError }}</view>
       <scroll-view class="chat-log" scroll-y :scroll-top="scrollTop" :show-scrollbar="false">
         <view v-for="(m, idx) in messages" :key="m.id ?? 'local-' + idx" class="msg" :class="m.role">
-          <view class="msg-avatar" :class="m.role">{{ m.role === 'user' ? '我' : 'AI' }}</view>
+          <image v-if="m.role === 'user'" class="msg-avatar user" :src="avatarSrc" mode="aspectFill" />
+          <view v-else class="msg-avatar">AI</view>
           <view class="msg-body">
             <view class="msg-name">{{ m.role === 'user' ? '我' : 'AI 助手' }}</view>
             <view class="bubble" :class="m.role">
@@ -311,6 +367,9 @@ onMounted(loadSessions);
         />
       </view>
       <view class="send-row">
+        <button class="btn ghost send-button" :class="{ danger: listening }" :disabled="loading" @click="toggleVoice">
+          {{ listening ? "正在听" : "语音" }}
+        </button>
         <button class="btn send-button" :loading="loading" :disabled="loading || !activeId" @click="send">
           {{ loading ? "思考中..." : "发送" }}
         </button>

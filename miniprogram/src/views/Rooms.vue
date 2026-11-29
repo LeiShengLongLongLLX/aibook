@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref } from "vue";
-import { api, assetUrl } from "../api";
+import { api } from "../api";
 import { dictLabel, dictTagType, equipmentTags } from "../dict";
 import { useRouter } from "../platform";
 import MiniCheck from "./MiniCheck.vue";
@@ -34,6 +34,11 @@ async function load() {
   }
 }
 
+function roomImage(room) {
+  const name = room.image_url?.split("/").pop()?.replace(/\.[^.]+$/, "");
+  return name ? `/static/rooms/${name}.jpg` : "";
+}
+
 onMounted(load);
 </script>
 
@@ -58,10 +63,14 @@ onMounted(load);
           <text>{{ room.name }}</text>
           <text class="tag" :class="dictTagType('room_active', room.is_active)">{{ dictLabel('room_active', room.is_active) }}</text>
         </view>
-        <image v-if="room.image_url" :src="assetUrl(room.image_url)" mode="aspectFill" class="room-photo" />
+        <image v-if="roomImage(room)" :src="roomImage(room)" mode="aspectFill" class="room-photo" />
         <view v-else class="room-photo empty">暂无图片</view>
-        <view class="muted">{{ room.campus }} · {{ room.building }}{{ room.floor }} · 容量 {{ room.capacity }} 人</view>
-        <view v-if="room.address" class="muted">{{ room.address }}</view>
+        <view class="room-facts">
+          <view><text>校区</text><text>{{ room.campus }}</text></view>
+          <view><text>楼栋</text><text>{{ room.building }}</text></view>
+          <view><text>详细地址</text><text>{{ room.address || '—' }}</text></view>
+          <view><text>负责部门</text><text>{{ room.department || '—' }}</text></view>
+        </view>
         <view class="tag-row">
           <text v-for="tag in equipmentTags(room.equipment)" :key="tag" class="tag primary">{{ tag }}</text>
           <text v-if="!equipmentTags(room.equipment).length" class="tag info">无设备</text>

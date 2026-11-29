@@ -1,11 +1,17 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { ElMessageBox } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { api, chatStream } from "../api";
+import { useUserStore } from "../store/user";
 
 const router = useRouter();
+const userStore = useUserStore();
+const avatarSrc = computed(() => userStore.info?.avatar_url || "/default-avatar.svg");
 const input = ref("");
+const listening = ref(false);
+let recognition = null;
+let voicePrefix = "";
 const messages = ref([]);
 const sessions = ref([]);
 const activeId = ref(null);
@@ -179,8 +185,64 @@ function goForm(slots = {}) {
   router.push(`/bookings/new?${q.toString()}`);
 }
 
+function stopVoice() {
+  recognition?.stop();
+}
+
+function toggleVoice() {
+  if (loading.value) return;
+  if (listening.value) {
+    stopVoice();
+    return;
+  }
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition || !window.isSecureContext) {
+    ElMessage.warning(
+      window.isSecureContext
+        ? "当前浏览器不支持语音输入，请使用 Chrome 或 Edge"
+        : "麦克风只能在 HTTPS 或 localhost 下使用，当前 HTTP 地址无法打开"
+    );
+    return;
+  }
+  const engine = new SpeechRecognition();
+  recognition = engine;
+  engine.lang = "zh-CN";
+  engine.interimResults = true;
+  engine.continuous = false;
+  voicePrefix = input.value;
+  engine.onresult = (event) => {
+    let spoken = "";
+    for (let i = 0; i < event.results.length; i += 1) {
+      spoken += event.results[i][0].transcript;
+    }
+    const joiner = voicePrefix && !/[\s，。！？、]$/.test(voicePrefix) ? "，" : "";
+    input.value = `${voicePrefix}${joiner}${spoken}`;
+  };
+  engine.onerror = (event) => {
+    listening.value = false;
+    const reason = {
+      "not-allowed": "没有麦克风权限，请在浏览器里允许使用麦克风",
+      "service-not-allowed": "浏览器禁止了语音识别",
+      network: "语音识别服务连不上",
+      "no-speech": "没有听到声音，请再试一次",
+    }[event.error];
+    if (reason) ElMessage.warning(reason);
+  };
+  engine.onend = () => {
+    listening.value = false;
+  };
+  listening.value = true;
+  try {
+    engine.start();
+  } catch {
+    listening.value = false;
+    ElMessage.warning("语音输入暂时无法开始");
+  }
+}
+
 async function send() {
   const text = input.value.trim();
+  stopVoice();
   if (!text || loading.value) return;
   if (!activeId.value) await createChat();
   const conversationId = activeId.value;
@@ -222,6 +284,7 @@ async function send() {
 }
 
 onMounted(loadSessions);
+onBeforeUnmount(stopVoice);
 </script>
 
 <template>
@@ -262,13 +325,8 @@ onMounted(loadSessions);
 
       <div class="chat-log" ref="logEl">
         <div v-for="(m, idx) in messages" :key="m.id || idx" class="msg" :class="m.role">
-          <el-avatar
-            :size="36"
-            class="msg-avatar"
-            :style="m.role === 'user' ? 'background:#1f6feb;color:#fff' : 'background:#e8f0fe;color:#1f6feb'"
-          >
-            {{ m.role === 'user' ? '我' : 'AI' }}
-          </el-avatar>
+          <el-avatar v-if="m.role === 'user'" :size="36" class="msg-avatar" :src="avatarSrc" />
+          <el-avatar v-else :size="36" class="msg-avatar" style="background:#e8f0fe;color:#1f6feb">AI</el-avatar>
           <div class="msg-body">
             <div class="msg-name">{{ m.role === 'user' ? '我' : 'AI 助手' }}</div>
             <div class="bubble" :class="m.role === 'user' ? 'user' : 'bot'">
@@ -315,6 +373,10 @@ onMounted(loadSessions);
         @keydown.ctrl.enter="send"
       />
       <div class="send-row">
+        <el-button :type="listening ? 'danger' : 'default'" :disabled="loading" @click="toggleVoice">
+          <el-icon><Microphone /></el-icon>
+          {{ listening ? "正在听" : "语音" }}
+        </el-button>
         <el-button type="primary" style="min-width: 96px" :loading="loading" :disabled="!activeId" @click="send">
           {{ loading ? "思考中..." : "发送" }}
         </el-button>

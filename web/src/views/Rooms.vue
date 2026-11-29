@@ -62,8 +62,12 @@ onMounted(load);
             <img :src="room.image_url" :alt="room.name" />
           </div>
           <div v-else class="room-photo room-photo-empty">暂无图片</div>
-          <div class="muted">{{ room.campus }} · {{ room.building }}{{ room.floor }} · 容量 {{ room.capacity }} 人</div>
-          <div class="muted" v-if="room.address">{{ room.address }}</div>
+          <div class="room-facts">
+            <div><span>校区</span><span>{{ room.campus }}</span></div>
+            <div><span>楼栋</span><span>{{ room.building }}</span></div>
+            <div><span>详细地址</span><span>{{ room.address || "—" }}</span></div>
+            <div><span>负责部门</span><span>{{ room.department || "—" }}</span></div>
+          </div>
           <div style="margin: 8px 0">
             <el-tag v-for="t in equipmentTags(room.equipment)" :key="t" size="small" style="margin-right: 6px">
               {{ t }}
@@ -104,5 +108,23 @@ onMounted(load);
   font-size: 13px;
   border: 1px dashed #c0c4cc;
   background: #f7f9fc;
+}
+.room-facts {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.room-facts > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  column-gap: 12px;
+}
+.room-facts span:first-child {
+  color: #606266;
+}
+.room-facts span:last-child {
+  color: #303133;
 }
 </style>
