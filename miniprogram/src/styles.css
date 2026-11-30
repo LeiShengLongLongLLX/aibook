@@ -146,6 +146,10 @@ button[disabled] { opacity: .55; }
 .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .login-card { width: 100%; max-width: 420px; padding: 18px; box-shadow: 0 3px 14px rgba(31, 42, 55, .07); }
 .login-title { margin: 0 -18px 8px; padding: 0 12px 16px; border-bottom: 1px solid var(--line); text-align: center; color: var(--brand); font-size: 18px; font-weight: 700; }
+.change-password { justify-content: flex-start; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.password-mask { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(20, 26, 35, .32); }
+.password-dialog { width: 100%; max-width: 420px; }
+.password-dialog-title { margin-bottom: 14px; font-size: 16px; font-weight: 700; }
 .profile-grid { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .account-avatar { display: flex; flex-direction: column; gap: 7px; margin: 10px auto 18px; color: var(--brand); }
 .account-avatar image { width: 92px; height: 92px; border: 1px solid var(--line); border-radius: 50%; }

@@ -3,13 +3,21 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useUserStore } from "../store/user";
-import { api } from "../api";
+import { api, clearToken, getToken, setToken } from "../api";
 
 const router = useRouter();
 const userStore = useUserStore();
 
 const mode = ref("login");
 const loading = ref(false);
+const passwordDialog = ref(false);
+const changing = ref(false);
+const passwordForm = ref({
+  employee_no: "",
+  current: "",
+  next: "",
+  repeat: "",
+});
 
 const loginForm = ref({ employee_no: "", password: "" });
 const registerForm = ref({
@@ -30,6 +38,51 @@ async function doLogin() {
     ElMessage.error(e.message || "登录失败");
   } finally {
     loading.value = false;
+  }
+}
+
+function openChangePassword() {
+  passwordForm.value = {
+    employee_no: loginForm.value.employee_no.trim(),
+    current: loginForm.value.password,
+    next: "",
+    repeat: "",
+  };
+  passwordDialog.value = true;
+}
+
+async function submitChangePassword() {
+  const f = passwordForm.value;
+  if (!f.employee_no.trim() || !f.current || !f.next) {
+    ElMessage.warning("请填写账号、当前密码和新密码");
+    return;
+  }
+  if (f.next.length < 6) {
+    ElMessage.warning("新密码至少 6 位");
+    return;
+  }
+  if (f.next !== f.repeat) {
+    ElMessage.warning("两次输入的新密码不一致");
+    return;
+  }
+  changing.value = true;
+  const previous = getToken();
+  try {
+    const data = await api.login(f.employee_no.trim(), f.current);
+    setToken(data.access_token);
+    await api.changePassword({ current_password: f.current, new_password: f.next });
+    clearToken();
+    if (previous) setToken(previous);
+    loginForm.value.employee_no = f.employee_no.trim();
+    loginForm.value.password = "";
+    passwordDialog.value = false;
+    ElMessage.success("密码已修改，请用新密码登录");
+  } catch (e) {
+    if (previous) setToken(previous);
+    else clearToken();
+    ElMessage.error(e.message || "修改失败");
+  } finally {
+    changing.value = false;
   }
 }
 
@@ -80,7 +133,7 @@ async function doRegister() {
             <el-form-item label="账号">
               <el-input v-model="loginForm.employee_no" placeholder="学号/工号" @keyup.enter="doLogin" />
             </el-form-item>
-            <el-form-item label="密码">
+            <el-form-item label="密码" class="password-item">
               <el-input
                 v-model="loginForm.password"
                 type="password"
@@ -88,6 +141,7 @@ async function doRegister() {
                 placeholder="密码"
                 @keyup.enter="doLogin"
               />
+              <button type="button" class="change-password" @click="openChangePassword">修改密码</button>
             </el-form-item>
             <el-button type="primary" :loading="loading" style="width: 100%" @click="doLogin">
               登录
@@ -119,6 +173,27 @@ async function doRegister() {
         </el-tab-pane>
       </el-tabs>
     </el-card>
+
+    <el-dialog v-model="passwordDialog" title="修改密码" width="420px">
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item label="账号">
+          <el-input v-model="passwordForm.employee_no" placeholder="学号/工号" />
+        </el-form-item>
+        <el-form-item label="当前密码">
+          <el-input v-model="passwordForm.current" type="password" show-password placeholder="请输入当前密码" />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="passwordForm.next" type="password" show-password placeholder="至少 6 位" />
+        </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input v-model="passwordForm.repeat" type="password" show-password placeholder="再次输入新密码" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="passwordDialog = false">取消</el-button>
+        <el-button type="primary" :loading="changing" @click="submitChangePassword">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -138,6 +213,28 @@ async function doRegister() {
   text-align: center;
   font-size: 18px;
   font-weight: 700;
+  color: #1f6feb;
+}
+.password-item :deep(.el-form-item__content) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.password-item :deep(.el-input) {
+  width: 100%;
+}
+.change-password {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #909399;
+  cursor: pointer;
+}
+.change-password:hover {
   color: #1f6feb;
 }
 </style>

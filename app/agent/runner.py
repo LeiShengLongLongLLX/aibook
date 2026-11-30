@@ -13,7 +13,7 @@ from app.agent.tools.booking_tools import tool_search_rooms
 from app.domain import rules
 from app.llm_gateway import LLMError, chat_completion, extract_json_object, llm_enabled
 from app.models import User
-from app.repositories import booking_repo
+from app.repositories import booking_repo, room_repo
 from app.schemas import BookingCreate, BookingOut, SlotOut
 from app.services.booking_service import BookingConflictError, create_booking, to_booking_out
 
@@ -77,10 +77,13 @@ def _rule_extract(message: str) -> dict[str, Any]:
         "need_video": None,
         "need_microphone": None,
         "room_name": None,
+        "floor": None,
     }
     intent = "other"
     if "取消" in text:
         intent = "cancel"
+    elif _is_availability_ask(text):
+        intent = "query"
     elif any(k in text for k in ("我的预约", "查一下", "看看预约", "看看我的")):
         intent = "query"
     elif any(k in text for k in ("订一间", "预定", "预订", "会议室", "开会", "帮我约", "帮我订", "想约", "预约一下", "约明天", "约后天", "约今天")):
@@ -121,6 +124,8 @@ def _rule_extract(message: str) -> dict[str, Any]:
     if m_people:
         slots["people"] = int(m_people.group(1))
 
+    slots["floor"] = _floor_code(text)
+
     if "投影" in text:
         slots["need_projector"] = True
     if any(k in text for k in ("视频会议", "视频", "远程会议", "线上会议")):
@@ -137,9 +142,9 @@ def _rule_extract(message: str) -> dict[str, Any]:
     elif "小时" in text:
         slots["duration_min"] = 60
 
-    m_room = re.search(r"([A-Za-z]\d{3})", text)
-    if m_room:
-        slots["room_name"] = m_room.group(1).upper()
+    room_codes = _room_codes(text)
+    if len(room_codes) == 1:
+        slots["room_name"] = room_codes[0]
 
     reply = "我来帮你找会议室。"
     return {"intent": intent, "slots": slots, "reply": reply}
@@ -164,6 +169,104 @@ def _llm_extract(message: str, provider: str | None = None) -> dict[str, Any]:
     }
 
 
+def _room_codes(text: str) -> list[str]:
+    """抽出房间号。204-2 这类带横线的号码优先，避免把 204 误当成别的房间。"""
+    found = re.findall(r"\d{2,4}-\d+|\d{3,4}", text)
+    hyphen = [code for code in found if "-" in code]
+    if hyphen:
+        return hyphen
+    return found
+
+
+def _is_inventory_ask(text: str) -> bool:
+    """问会议室一共有多少、都有哪些，不是在问某个时段的空闲。"""
+    if any(k in text for k in ("空闲", "有空", "空着", "明天", "后天", "今天", "下午", "上午", "晚上")):
+        return False
+    if any(k in text for k in ("多少间", "几间会议室", "多少个会议室", "会议室总数", "一共有多少", "有多少会议室", "所有会议室", "全部会议室")):
+        return True
+    return any(k in text for k in ("有哪些会议室", "哪些会议室", "有哪些房间", "哪些房间")) and not any(
+        k in text for k in ("订", "约", "预定", "预订")
+    )
+
+
+def _inventory_events(db: Session, state: dict[str, Any]) -> list[dict[str, Any]]:
+    rooms = room_repo.list_rooms(db)
+    if not rooms:
+        content = "目前还没有录入会议室。"
+    else:
+        lines = [f"目前一共有 {len(rooms)} 间会议室："]
+        for index, room in enumerate(rooms, start=1):
+            place = room.address or f"{room.campus}{room.building}{room.floor}"
+            lines.append(f"{index}. {room.name}，容量 {room.capacity} 人，{place}")
+        content = "\n".join(lines)
+    state["rounds"] = 0
+    return [
+        {"event": "delta", "data": {"content": content}},
+        {"event": "done", "data": {"ok": True}},
+    ]
+
+
+_FLOOR_WORDS = {
+    "一": "1F",
+    "二": "2F",
+    "三": "3F",
+    "四": "4F",
+    "五": "5F",
+    "六": "6F",
+    "七": "7F",
+    "八": "8F",
+    "九": "9F",
+    "十": "10F",
+}
+_FLOOR_LABELS = {value: f"{key}楼" for key, value in _FLOOR_WORDS.items()}
+
+
+def _floor_code(text: str) -> str | None:
+    matched = re.search(r"([一二三四五六七八九十]|\d{1,2})\s*[楼层]", text)
+    if not matched:
+        return None
+    token = matched.group(1)
+    if token.isdigit():
+        return f"{int(token)}F"
+    return _FLOOR_WORDS.get(token)
+
+
+def _floor_place(floor: str | None) -> str:
+    if not floor:
+        return "全部楼层"
+    return _FLOOR_LABELS.get(floor, floor.replace("F", "楼"))
+
+
+def _on_floor(floor: str | None, room_floor: str, room_name: str) -> bool:
+    if not floor:
+        return True
+    label = _FLOOR_LABELS.get(floor, "")
+    return room_floor == floor or (label and (room_name.startswith(label) or label in room_name))
+
+
+def _is_availability_ask(text: str) -> bool:
+    if any(k in text for k in ("我的预约", "看看预约", "看看我的")):
+        return False
+    if any(k in text for k in ("帮我订", "帮我定", "帮我约", "预定", "预订", "订一间", "就订", "就这间")):
+        return False
+    if any(k in text for k in ("哪些", "有哪", "空闲", "有空", "空着", "哪几间")):
+        return True
+    looks_up = any(k in text for k in ("有吗", "有没有", "查一下", "查一查", "能不能"))
+    return looks_up and any(k in text for k in ("会议室", "房间", "楼"))
+
+
+def _explicit_room_book(text: str) -> bool:
+    return bool(_room_codes(text)) and any(k in text for k in ("订", "定", "约", "预定", "预订"))
+
+
+def _room_matches_message(room_name: str, message: str) -> bool:
+    return any(code in message for code in _room_codes(room_name))
+
+
+def _vague_afternoon(text: str) -> bool:
+    return "下午" in text and re.search(r"\d{1,2}\s*点", text) is None
+
+
 _CONFIRM_RE = re.compile(
     r"(那就这间|就这间|就订这间|就定这间|就约这间|订这间吧|定这间吧|约这间吧|"
     r"帮我订这间|帮我定这间|帮我约这间|确认这间|这间吧|就这个吧|就这个了|就它吧|就它了)"
@@ -180,14 +283,10 @@ def _is_room_confirm(text: str, offer: dict[str, Any] | None = None) -> bool:
         return False
     if any(name and name in text for name in names):
         return True
-    hits = []
-    for name in names:
-        for token in re.findall(r"\d{2,4}(?:-\d+)?", name):
-            head = token.split("-")[0]
-            if token in text or head in text:
-                hits.append(name)
-                break
-    return len(set(hits)) == 1
+    hits = [name for name in names if name and _room_matches_message(name, text)]
+    if _room_codes(text):
+        return len(set(hits)) == 1
+    return False
 
 
 def _message_sets(text: str, key: str) -> bool:
@@ -264,6 +363,9 @@ def _book_room(
 def _search_for_offer(
     db: Session,
     slots: dict[str, Any],
+    *,
+    limit: int = 6,
+    prefer_fit: bool | None = None,
 ) -> tuple[list[SlotOut], dict[str, Any], list[str]]:
     """用已有条件查空闲房间。缺的日期、时间和时长只用于这次推荐，并写进说明。"""
     assumptions: list[str] = []
@@ -310,8 +412,8 @@ def _search_for_offer(
                 need_projector=bool(slots.get("need_projector") or False),
                 need_video=bool(slots.get("need_video") or False),
                 need_microphone=bool(slots.get("need_microphone") or False),
-                limit=6,
-                prefer_fit=people_given,
+                limit=limit,
+                prefer_fit=people_given if prefer_fit is None else prefer_fit,
             )
             offer = {
                 "date": date_s,
@@ -355,19 +457,11 @@ def _pick_confirmed_room(
     items: list[SlotOut],
     offer: dict[str, Any] | None,
 ) -> SlotOut | None:
-    named = [item for item in items if item.room_name and item.room_name in message]
+    named = [item for item in items if item.room_name and _room_matches_message(item.room_name, message)]
     if len(named) == 1:
         return named[0]
-    if len(named) > 1:
+    if len(named) > 1 or _room_codes(message):
         return None
-    partial: list[SlotOut] = []
-    for item in items:
-        for token in re.findall(r"\d{2,4}(?:-\d+)?", item.room_name):
-            if token in message:
-                partial.append(item)
-                break
-    if len(partial) == 1:
-        return partial[0]
     if not offer:
         return None
     wanted = offer.get("room_id")
@@ -388,14 +482,35 @@ def _recommend_events(
 ) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
     try:
-        slots_out, offer, assumptions = _search_for_offer(db, slots)
+        has_floor = bool(slots.get("floor"))
+        slots_out, offer, assumptions = _search_for_offer(
+            db,
+            slots,
+            limit=50 if has_floor or slots.get("room_name") else 6,
+            prefer_fit=False if has_floor or slots.get("room_name") else None,
+        )
     except ValueError as exc:
         events.append({"event": "delta", "data": {"content": str(exc)}})
         events.append({"event": "done", "data": {"ok": False}})
         return events
 
+    floor = slots.get("floor")
+    if floor:
+        slots_out = [item for item in slots_out if _on_floor(floor, item.floor, item.room_name)]
+
     if not slots_out:
         note = "这个条件暂时没有空闲会议室，可以换个时间，或打开表单再试。"
+        if floor:
+            people = int(slots["people"]) if slots.get("people") else None
+            note = f"{_floor_place(floor)}这个时段没有可订的会议室。"
+            if people:
+                small = [
+                    room.name
+                    for room in room_repo.list_rooms(db)
+                    if _on_floor(floor, room.floor, room.name) and room.capacity < people
+                ]
+                if small:
+                    note += f"同楼层 {'、'.join(small)} 坐不下 {people} 人，没有改订其他楼层。"
         if assumptions:
             note = "；".join(assumptions) + "。\n" + note
         if lead:
@@ -410,9 +525,16 @@ def _recommend_events(
 
     named = str(slots.get("room_name") or "").strip()
     if named:
-        preferred = [item for item in slots_out if named in item.room_name or item.room_name in named]
-        rest = [item for item in slots_out if item not in preferred]
-        slots_out = preferred + rest
+        preferred = [item for item in slots_out if named in item.room_name]
+        if not preferred:
+            events.append({
+                "event": "delta",
+                "data": {"content": f"没有订到编号 {named} 的会议室，也没有改订其他房间。"},
+            })
+            events.append({"event": "done", "data": {"ok": True}})
+            state["offer"] = None
+            return events
+        slots_out = preferred
 
     primary = slots_out[0]
     offer = {
@@ -497,6 +619,190 @@ def _booked_events(
     ]
 
 
+def _availability_events(
+    db: Session,
+    state: dict[str, Any],
+    slots: dict[str, Any],
+    message: str,
+) -> list[dict[str, Any]]:
+    """回答「有哪些空闲会议室」，只列空闲情况，不指定默认下单房间。"""
+    events: list[dict[str, Any]] = []
+    try:
+        _, offer, assumptions = _search_for_offer(db, slots, limit=1, prefer_fit=False)
+    except ValueError as exc:
+        events.append({"event": "delta", "data": {"content": str(exc)}})
+        events.append({"event": "done", "data": {"ok": False}})
+        return events
+
+    floor = slots.get("floor") or _floor_code(message)
+    people = int(slots["people"]) if slots.get("people") else 1
+    duration = int(offer["duration_min"])
+    if re.search(r"\d{1,2}\s*点", message):
+        starts = [offer["start_time"]]
+        window = offer["start_time"]
+    elif "上午" in message:
+        starts = ["09:00", "10:00", "11:00"]
+        window = "上午 09:00–12:00"
+    else:
+        starts = ["14:00", "15:00", "16:00", "17:00"]
+        window = "下午 14:00–18:00"
+    catalog = [
+        room for room in room_repo.list_rooms(db)
+        if _on_floor(floor, room.floor, room.name)
+    ]
+    fitting = [room for room in catalog if room.capacity >= people]
+    free: dict[int, list[str]] = {room.id: [] for room in fitting}
+    shown: dict[int, SlotOut] = {}
+    for start in starts:
+        try:
+            items = tool_search_rooms(
+                db,
+                date=offer["date"],
+                start_time=start,
+                duration_min=duration,
+                people=people,
+                need_projector=bool(slots.get("need_projector") or False),
+                need_video=bool(slots.get("need_video") or False),
+                need_microphone=bool(slots.get("need_microphone") or False),
+                limit=50,
+                prefer_fit=False,
+            )
+        except ValueError:
+            continue
+        for item in items:
+            if item.room_id not in free:
+                continue
+            if start not in free[item.room_id]:
+                free[item.room_id].append(start)
+            shown.setdefault(item.room_id, item)
+
+    lines: list[str] = []
+    if assumptions:
+        lines.append("有些信息还没说全，我先按这些条件查看：" + "；".join(assumptions) + "。")
+    if not catalog:
+        lines.append(f"没有找到{_floor_place(floor)}的会议室。")
+        events.append({"event": "delta", "data": {"content": "\n".join(lines)}})
+        events.append({"event": "done", "data": {"ok": True}})
+        state["offer"] = None
+        return events
+    by_floor: dict[str, list[Any]] = {}
+    for room in catalog:
+        by_floor.setdefault(room.floor or "", []).append(room)
+    example = ""
+    for level, rooms_on_level in by_floor.items():
+        level_fit = [room for room in rooms_on_level if room.capacity >= people]
+        level_small = [room for room in rooms_on_level if room.capacity < people]
+        place = _floor_place(level)
+        lines.append(
+            f"{place}能容纳 {people} 人的会议室有 {len(level_fit)} 间。"
+            f"下面是 {offer['date']} {window} 的空闲情况（按 {duration} 分钟查看）："
+        )
+        if not level_fit:
+            lines.append("这一层没有能坐下的会议室。")
+        for index, room in enumerate(level_fit, start=1):
+            times = free.get(room.id) or []
+            if times:
+                if len(times) == len(starts):
+                    status = f"{times[0]}–{window.split('–')[-1]} 都可约" if "–" in window else f"{'、'.join(times)} 可约"
+                else:
+                    status = "、".join(times) + " 可约"
+            else:
+                status = "这个时段没有空"
+            lines.append(f"{index}. {room.name}，容量 {room.capacity} 人：{status}")
+            if not example:
+                codes = _room_codes(room.name)
+                example = codes[0] if codes else room.name
+        if level_small:
+            names = "、".join(f"{room.name}（{room.capacity}人）" for room in level_small)
+            lines.append(f"同楼层还有 {names}，坐不下 {people} 人，所以没有放进空闲结果。")
+    if not example and fitting:
+        codes = _room_codes(fitting[0].name)
+        example = codes[0] if codes else fitting[0].name
+    lines.append(f"要订哪一间，直接说房间号，例如「帮我订{example or '房间号'}」。我不会自行改订别的房间。")
+    state["offer"] = {
+        **offer,
+        "room_id": None,
+        "room_name": None,
+        "rooms": [item.room_name for item in shown.values()],
+    }
+    state["rounds"] = 0
+    events.append({"event": "delta", "data": {"content": "\n".join(lines)}})
+    events.append(
+        {
+            "event": "card",
+            "data": {
+                "type": "recommend",
+                "slots": {
+                    **slots,
+                    "date": offer["date"],
+                    "start_time": offer["start_time"],
+                    "duration_min": duration,
+                    "people": None if not slots.get("people") else people,
+                },
+                "items": [item.model_dump(mode="json") for item in shown.values()],
+            },
+        }
+    )
+    events.append({"event": "done", "data": {"ok": True}})
+    return events
+
+
+def _named_room_miss(db: Session, code: str, slots: dict[str, Any], offer: dict[str, Any]) -> str:
+    from app.repositories import room_repo
+
+    matches = [room for room in room_repo.list_rooms(db) if code in room.name]
+    when = f"{offer['date']} {offer['start_time']}"
+    if not matches:
+        return f"没有找到编号 {code} 的会议室，所以没有下单。"
+    room = matches[0]
+    people = int(slots["people"]) if slots.get("people") else None
+    if people and room.capacity < people:
+        return f"{room.name} 只能坐 {room.capacity} 人，坐不下 {people} 人，所以没有改订其他房间。"
+    return f"{room.name} 在 {when} 没有空，所以没有改订其他房间。可以说一个别的时间，或改问「明天下午有哪些空闲会议室」。"
+
+
+def _book_named_room(
+    db: Session,
+    state: dict[str, Any],
+    slots: dict[str, Any],
+    user: User,
+    code: str,
+) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
+    try:
+        slots_out, offer, assumptions = _search_for_offer(db, slots, limit=20, prefer_fit=False)
+    except ValueError as exc:
+        events.append({"event": "delta", "data": {"content": str(exc)}})
+        events.append({"event": "done", "data": {"ok": False}})
+        return events
+    matched = [item for item in slots_out if code in item.room_name]
+    if len(matched) > 1:
+        names = "、".join(item.room_name for item in matched)
+        events.append({"event": "delta", "data": {"content": f"编号 {code} 对应多间会议室：{names}。请说完整房间名，我不会自行挑一间。"}})
+        events.append({"event": "done", "data": {"ok": True}})
+        return events
+    if len(matched) != 1:
+        note = _named_room_miss(db, code, slots, offer)
+        if assumptions:
+            note = "；".join(assumptions) + "。\n" + note
+        events.append({"event": "delta", "data": {"content": note}})
+        events.append({"event": "done", "data": {"ok": True}})
+        return events
+    chosen = matched[0]
+    people = int(slots["people"]) if slots.get("people") else int(offer["people"])
+    booked = _book_room(db, user, chosen, people)
+    if not booked:
+        events.append({"event": "delta", "data": {"content": f"{chosen.room_name} 这个时段没订上，没有改订其他房间。"}})
+        events.append({"event": "done", "data": {"ok": True}})
+        return events
+    booking, already = booked
+    when = f"{offer['date']} {offer['start_time']}，{offer['duration_min']} 分钟，{people} 人"
+    if assumptions:
+        when = "；".join(assumptions) + "。按此提交，" + when
+    events.extend(_booked_events(state, booking, already=already, when=when))
+    return events
+
+
 def run_agent(
     db: Session,
     *,
@@ -508,6 +814,11 @@ def run_agent(
     """返回一组 SSE 事件：intent/slot/delta/card/done/error。"""
     events: list[dict[str, Any]] = []
     state = _get_session(session_id)
+
+    if _is_inventory_ask(user_message):
+        events.append({"event": "intent", "data": {"intent": "query"}})
+        events.extend(_inventory_events(db, state))
+        return events
 
     try:
         if llm_enabled(provider):
@@ -523,9 +834,17 @@ def run_agent(
     except Exception as exc:  # noqa: BLE001
         return [{"event": "error", "data": {"message": str(exc)}}]
 
+    ruled = _rule_extract(user_message)
+    parsed_slots = parsed.setdefault("slots", {})
+    for key in ("room_name", "floor", "people"):
+        if ruled["slots"].get(key):
+            parsed_slots[key] = ruled["slots"][key]
+    if _is_availability_ask(user_message):
+        parsed["intent"] = "query"
+
     intent = parsed.get("intent") or "other"
     confirm = _is_room_confirm(user_message, state.get("offer"))
-    if confirm:
+    if confirm or _explicit_room_book(user_message):
         intent = "book"
     events.append({"event": "intent", "data": {"intent": intent}})
 
@@ -533,10 +852,19 @@ def run_agent(
     state["slots"] = slots
     events.append({"event": "slot", "data": {"slots": slots}})
 
+    if _is_availability_ask(user_message) and not _explicit_room_book(user_message):
+        events.extend(_availability_events(db, state, slots, user_message))
+        return events
+
+    room_code = str(slots.get("room_name") or "")
+    if _explicit_room_book(user_message) and user is not None and room_code:
+        events.extend(_book_named_room(db, state, slots, user, room_code))
+        return events
+
     if confirm and user is not None and state.get("offer"):
         confirm_slots = _slots_for_confirm(slots, state["offer"], user_message)
         try:
-            slots_out, offer, _assumptions = _search_for_offer(db, confirm_slots)
+            slots_out, offer, _assumptions = _search_for_offer(db, confirm_slots, limit=20)
         except ValueError as exc:
             events.append({"event": "delta", "data": {"content": str(exc)}})
             events.append({"event": "done", "data": {"ok": False}})
