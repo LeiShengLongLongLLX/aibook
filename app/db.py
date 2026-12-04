@@ -102,17 +102,18 @@ def init_db() -> None:
                     """
                     DO $$
                     BEGIN
-                        IF NOT EXISTS (
+                        IF EXISTS (
                             SELECT 1 FROM pg_constraint WHERE conname = 'booking_no_overlap'
                         ) THEN
-                            ALTER TABLE bookings
-                            ADD CONSTRAINT booking_no_overlap
-                            EXCLUDE USING gist (
-                                room_id WITH =,
-                                tstzrange(start_at, end_at, '[)') WITH &&
-                            )
-                            WHERE (status = 'confirmed');
+                            ALTER TABLE bookings DROP CONSTRAINT booking_no_overlap;
                         END IF;
+                        ALTER TABLE bookings
+                        ADD CONSTRAINT booking_no_overlap
+                        EXCLUDE USING gist (
+                            room_id WITH =,
+                            tstzrange(start_at, end_at, '[)') WITH &&
+                        )
+                        WHERE (status IN ('confirmed', 'checked_in'));
                     END $$;
                     """
                 )

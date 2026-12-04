@@ -7,12 +7,17 @@ from app.models import Room
 from app.repositories import booking_repo, room_repo
 from app.schemas import (
     CalendarBlock,
+    HandoffOut,
+    RiskOut,
     RoomCreate,
     RoomDraft,
     RoomImportPreview,
     RoomImportResult,
+    NoShowReport,
     RoomOut,
     RoomUpdate,
+    UtilizationRow,
+    WaitlistOut,
 )
 from app.services.booking_service import calendar_for_date
 from app.services.document_rooms import DocumentParseError, apply_room_drafts, parse_uploaded_file
@@ -130,3 +135,67 @@ def calendar(
     _admin=Depends(require_admin),
 ) -> list[CalendarBlock]:
     return calendar_for_date(db, date)
+
+
+@router.get("/utilization", response_model=list[UtilizationRow])
+def room_utilization(
+    date: str = Query(..., description="YYYY-MM-DD"),
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+) -> list[UtilizationRow]:
+    from app.services.room_ops import utilization
+
+    return [UtilizationRow.model_validate(item) for item in utilization(db, date)]
+
+
+@router.get("/waitlist", response_model=list[WaitlistOut])
+def admin_waitlist(db: Session = Depends(get_db), _admin=Depends(require_admin)) -> list[WaitlistOut]:
+    from app.services.room_ops import list_waitlist, to_waitlist_out
+
+    return [to_waitlist_out(item) for item in list_waitlist(db)]
+
+
+@router.get("/no-show", response_model=NoShowReport)
+def room_no_show(
+    days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+) -> NoShowReport:
+    from app.services.room_ops import no_show_report
+
+    return NoShowReport.model_validate(no_show_report(db, days))
+
+
+@router.post("/no-show/release")
+def release_overdue(db: Session = Depends(get_db), _admin=Depends(require_admin)) -> dict:
+    from app.services.room_ops import release_no_shows
+
+    return {"released": release_no_shows(db)}
+
+
+@router.get("/handoffs", response_model=list[HandoffOut])
+def handoffs(db: Session = Depends(get_db), _admin=Depends(require_admin)) -> list[HandoffOut]:
+    from app.agent.handoff import list_handoffs
+
+    return [HandoffOut.model_validate(item) for item in list_handoffs(db)]
+
+
+@router.post("/handoffs/{ticket_id}/close", response_model=HandoffOut)
+def close_handoff_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+) -> HandoffOut:
+    from app.agent.handoff import close_handoff
+
+    ticket = close_handoff(db, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="转人工记录不存在")
+    return HandoffOut.model_validate(ticket)
+
+
+@router.get("/analytics/risks", response_model=list[RiskOut])
+def analytics_risks(db: Session = Depends(get_db), _admin=Depends(require_admin)) -> list[RiskOut]:
+    from app.agent.analytics_agent import risk_rows
+
+    return [RiskOut.model_validate(item) for item in risk_rows(db)]

@@ -45,14 +45,14 @@ const router = createRouter({
           meta: { title: "会议室管理", icon: "Setting", roles: ["admin"] },
         },
         {
-          path: "admin/calendar",
-          component: () => import("./views/AdminCalendar.vue"),
-          meta: { title: "占用日历", icon: "Tickets", roles: ["admin"] },
-        },
-        {
           path: "admin/users",
           component: () => import("./views/AdminUsers.vue"),
           meta: { title: "用户管理", icon: "UserFilled", roles: ["admin"] },
+        },
+        {
+          path: "admin/handoffs",
+          component: () => import("./views/AdminHandoffs.vue"),
+          meta: { title: "转人工", icon: "Service", roles: ["admin"] },
         },
       ],
     },

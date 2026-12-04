@@ -803,6 +803,23 @@ def _book_named_room(
     return events
 
 
+def _attach_hint(events: list[dict[str, Any]], hint: str) -> None:
+    if not hint:
+        return
+    for item in reversed(events):
+        if item.get("event") == "delta":
+            item["data"]["content"] = (item["data"].get("content") or "") + "\n" + hint
+            return
+
+
+def _text_events(intent: str, agent: str, content: str, *, handoff: bool = False) -> list[dict[str, Any]]:
+    return [
+        {"event": "intent", "data": {"intent": intent, "agent": agent, "handoff": handoff}},
+        {"event": "delta", "data": {"content": content}},
+        {"event": "done", "data": {"ok": True}},
+    ]
+
+
 def run_agent(
     db: Session,
     *,
@@ -811,7 +828,63 @@ def run_agent(
     provider: str | None = None,
     user: User | None = None,
 ) -> list[dict[str, Any]]:
-    """返回一组 SSE 事件：intent/slot/delta/card/done/error。"""
+    """Router 先分流。预约仍交给原来的 Booking Agent，规则和知识走另外两个 Agent。"""
+    from app.agent.analytics_agent import answer_profile, recommendation_hint
+    from app.agent.handoff import create_handoff
+    from app.agent.knowledge_agent import answer_question
+    from app.agent.router_agent import clarify_reply, handoff_reply, route_message
+
+    decision = route_message(user_message)
+    if decision.handoff:
+        if user is None:
+            return _text_events(decision.intent, "human", "需要先登录才能转给行政。", handoff=True)
+        create_handoff(db, user, user_message, decision.reason)
+        return _text_events(decision.intent, "human", handoff_reply(decision.reason), handoff=True)
+    if decision.agent == "knowledge":
+        return _text_events("faq", "knowledge", answer_question(db, user_message))
+    if decision.agent == "analytics":
+        if user is None:
+            return _text_events("analytics", "analytics", "登录后才能查看你的预约习惯和取消风险。")
+        return _text_events("analytics", "analytics", answer_profile(db, user))
+    if decision.confidence < 0.65 or decision.intent == "other":
+        return _text_events("other", "router", clarify_reply())
+    if decision.intent == "reschedule":
+        return _text_events(
+            "reschedule",
+            "booking",
+            "改期还没有单独办理。可以先在「我的预约」里取消，再说一次新的时间。需要人工协助时说「转人工」。",
+        )
+    if decision.intent == "waitlist":
+        return _text_events(
+            "waitlist",
+            "booking",
+            "候补排队还没有开放。这个时段如果没有空房，可以说一个别的时间，或说「转人工」。",
+        )
+
+    events = _run_booking_agent(
+        db,
+        user_message=user_message,
+        session_id=session_id,
+        provider=provider,
+        user=user,
+    )
+    if user is not None and decision.intent in {"book_room", "query_room"}:
+        _attach_hint(events, recommendation_hint(db, user))
+    if events and events[0].get("event") == "intent":
+        events[0]["data"]["agent"] = "booking"
+        events[0]["data"]["route"] = decision.intent
+    return events
+
+
+def _run_booking_agent(
+    db: Session,
+    *,
+    user_message: str,
+    session_id: str,
+    provider: str | None = None,
+    user: User | None = None,
+) -> list[dict[str, Any]]:
+    """Booking Agent：查空闲、按房间号预约、取消。"""
     events: list[dict[str, Any]] = []
     state = _get_session(session_id)
 

@@ -2,7 +2,8 @@
 import { onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api } from "../api";
-import { equipmentTags } from "../utils/dict";
+import { dictLabel, equipmentTags } from "../utils/dict";
+import { formatRange, toDateInputValue } from "../utils/date";
 
 const rows = ref([]);
 const loading = ref(false);
@@ -15,6 +16,12 @@ const imageFile = ref(null);
 const imagePreview = ref("");
 const removeImage = ref(false);
 const activeTab = ref("add");
+const opsDate = ref(toDateInputValue(new Date()));
+const calendarRows = ref([]);
+const utilizationRows = ref([]);
+const waitRows = ref([]);
+const noShow = ref({ days: 30, total: 0, no_show: 0, rate: 0, rooms: [] });
+const opsLoading = ref(false);
 
 const emptyForm = () => ({
   name: "",
@@ -30,6 +37,36 @@ const emptyForm = () => ({
 });
 
 const form = ref(emptyForm());
+
+function percent(rate) {
+  return `${Math.round((Number(rate) || 0) * 1000) / 10}%`;
+}
+
+async function loadOps() {
+  opsLoading.value = true;
+  try {
+    [calendarRows.value, utilizationRows.value, waitRows.value, noShow.value] = await Promise.all([
+      api.calendar(opsDate.value),
+      api.roomUtilization(opsDate.value),
+      api.adminWaitlist(),
+      api.roomNoShow(30),
+    ]);
+  } catch (e) {
+    ElMessage.error(e.message);
+  } finally {
+    opsLoading.value = false;
+  }
+}
+
+async function releaseNow() {
+  try {
+    const result = await api.releaseNoShows();
+    ElMessage.success(`已释放 ${result.released} 条爽约预约`);
+    await loadOps();
+  } catch (e) {
+    ElMessage.error(e.message);
+  }
+}
 
 async function load() {
   loading.value = true;
@@ -174,7 +211,10 @@ async function save() {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  load();
+  loadOps();
+});
 </script>
 
 <template>
@@ -323,6 +363,66 @@ onMounted(load);
           <el-button link type="danger" @click="removeRoom(row)">删除</el-button>
         </template>
       </el-table-column>
+        </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane label="占用日历" name="calendar">
+        <div class="toolbar">
+          <el-date-picker v-model="opsDate" type="date" value-format="YYYY-MM-DD" @change="loadOps" />
+          <el-button @click="loadOps">刷新</el-button>
+        </div>
+        <el-table v-loading="opsLoading" :data="calendarRows" stripe>
+          <el-table-column prop="room_name" label="房间" min-width="160" />
+          <el-table-column prop="title" label="主题" min-width="140" />
+          <el-table-column label="时间" min-width="220">
+            <template #default="{ row }">{{ formatRange(row.start_at, row.end_at) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="110">
+            <template #default="{ row }">{{ dictLabel("booking_status", row.status) }}</template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-if="!opsLoading && !calendarRows.length" description="当天没有占用" />
+      </el-tab-pane>
+
+      <el-tab-pane label="利用率" name="utilization">
+        <p class="muted">按工作日 08:00–21:00 计算已确认和已签到预约占开放时间的比例。周末开放时长为 0。</p>
+        <el-table v-loading="opsLoading" :data="utilizationRows" stripe>
+          <el-table-column prop="room_name" label="房间" min-width="180" />
+          <el-table-column prop="booked_minutes" label="已占用分钟" width="120" />
+          <el-table-column prop="open_minutes" label="开放分钟" width="110" />
+          <el-table-column label="利用率" width="110">
+            <template #default="{ row }">{{ percent(row.rate) }}</template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane label="候补排队" name="waitlist">
+        <p class="muted">同一房间、重叠时段最多排队 20 人。爽约释放后，队首有 15 分钟确认。</p>
+        <el-table v-loading="opsLoading" :data="waitRows" stripe>
+          <el-table-column prop="room_name" label="房间" min-width="160" />
+          <el-table-column label="用户" min-width="140">
+            <template #default="{ row }">{{ row.user_name }}</template>
+          </el-table-column>
+          <el-table-column label="时间" min-width="220">
+            <template #default="{ row }">{{ formatRange(row.start_at, row.end_at) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="120">
+            <template #default="{ row }">{{ row.status === "offered" ? "待确认" : "排队中" }}</template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-if="!opsLoading && !waitRows.length" description="当前没有候补" />
+      </el-tab-pane>
+
+      <el-tab-pane label="爽约率" name="noshow">
+        <p class="muted">近 {{ noShow.days }} 天已开始的预约中，爽约 {{ noShow.no_show }} / {{ noShow.total }}，爽约率 {{ percent(noShow.rate) }}。开始后 15 分钟仍未签到会释放房间；只处理最近 24 小时内的预约，避免把上线前的记录都记成爽约。</p>
+        <el-button type="primary" @click="releaseNow">立即释放爽约</el-button>
+        <el-table v-loading="opsLoading" :data="noShow.rooms" stripe style="margin-top: 12px">
+          <el-table-column prop="room_name" label="房间" min-width="180" />
+          <el-table-column prop="no_show" label="爽约" width="90" />
+          <el-table-column prop="total" label="已开始" width="90" />
+          <el-table-column label="爽约率" width="110">
+            <template #default="{ row }">{{ percent(row.rate) }}</template>
+          </el-table-column>
         </el-table>
       </el-tab-pane>
     </el-tabs>

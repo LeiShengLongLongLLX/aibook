@@ -275,6 +275,56 @@ class BookingOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class BookingReschedule(BaseModel):
+    start_at: datetime
+    end_at: datetime
+
+
+class WaitlistCreate(BaseModel):
+    room_id: int
+    start_at: datetime
+    end_at: datetime
+    people: int = Field(ge=1, le=200)
+
+
+class WaitlistOut(BaseModel):
+    id: int
+    room_id: int
+    room_name: str
+    user_id: int
+    user_name: str
+    people: int
+    start_at: datetime
+    end_at: datetime
+    status: str
+    offer_expires_at: datetime | None = None
+    created_at: datetime
+
+
+class UtilizationRow(BaseModel):
+    room_id: int
+    room_name: str
+    booked_minutes: int
+    open_minutes: int
+    rate: float
+
+
+class NoShowRoom(BaseModel):
+    room_id: int
+    room_name: str
+    total: int
+    no_show: int
+    rate: float
+
+
+class NoShowReport(BaseModel):
+    days: int
+    total: int
+    no_show: int
+    rate: float
+    rooms: list[NoShowRoom]
+
+
 class ChatIn(BaseModel):
     message: str
     session_id: str = "default"
@@ -313,6 +363,27 @@ class ChatSessionOut(BaseModel):
 
 class ChatSessionDetail(ChatSessionOut):
     messages: list[ChatMessageOut] = Field(default_factory=list)
+
+
+class HandoffOut(BaseModel):
+    id: int
+    employee_no: str
+    user_name: str
+    message: str
+    reason: str
+    summary: str
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class RiskOut(BaseModel):
+    employee_no: str
+    user_name: str
+    cancel_count: int
+    level: str
+    note: str
 
 
 class CalendarBlock(BaseModel):
