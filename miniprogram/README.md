@@ -2,12 +2,12 @@
 
 使用 uni-app Vue 3 编译为微信小程序。员工和管理员共用网页版的 AIBook 账号、FastAPI 接口和预约数据。
 
-0.2.0 对齐 `/home/nuaa/aibook-qw/web/` 的侧栏、个人菜单和页面布局。手机上的侧栏以抽屉方式打开。
+页面按 `/home/nuaa/aibook/web/` 的侧栏、个人菜单和页面布局对齐。手机上的侧栏以抽屉方式打开。
 
 ## 在远程服务器编译
 
 ```bash
-cd /home/nuaa/aibook-qw/miniprogram
+cd /home/nuaa/aibook/miniprogram
 npm ci
 npm run build:mp-weixin
 ```
@@ -16,7 +16,7 @@ npm run build:mp-weixin
 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -e npm_config_cache=/app/.npm-cache \
-  -v /home/nuaa/aibook-qw/miniprogram:/app -w /app node:20-alpine \
+  -v /home/nuaa/aibook/miniprogram:/app -w /app node:20-alpine \
   sh -c 'npm ci && npm run build:mp-weixin'
 ```
 
@@ -28,8 +28,10 @@ docker run --rm --user "$(id -u):$(id -g)" -e npm_config_cache=/app/.npm-cache \
 
 ## 页面和功能
 
-- 登录、注册、个人资料、头像和修改密码。个人中心按基本资料和修改密码分栏。
-- 对话助手、模型选择、聊天记录、预约推荐和确认。
-- 会议室筛选、查询空闲、表单预约、查看和取消个人预约。
-- 管理会议室、管理图片、从微信聊天选择资料并导入、占用日历。会议室管理分为新增和列表两栏。
-- 用户列表、注册记录和角色变更记录。操作权限继续由后端判定。
+- 登录、注册、登录页修改密码、个人资料、头像和修改密码。个人中心按基本资料和修改密码分栏。
+- 对话助手、语音输入、模型选择、聊天记录、预约推荐和确认。
+- 会议室筛选、图片和分项信息、查询空闲、表单预约。
+- 我的预约：改期、签到、取消，以及候补排队和确认。
+- 会议室管理：新增、列表、占用日历、利用率、候补排队、爽约率。可管理图片，并从微信聊天选择资料导入。
+- 用户列表、注册记录和角色变更记录。
+- 转人工记录和取消风险。操作权限继续由后端判定。

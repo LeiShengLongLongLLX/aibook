@@ -137,7 +137,7 @@ button[disabled] { opacity: .55; }
 .btn.danger { border-color: var(--danger); background: var(--danger); color: #fff; }
 .text-link { padding: 3px 0; color: var(--brand); white-space: nowrap; }
 .danger-link { color: var(--danger); }
-.tab-bar { display: flex; gap: 16px; max-width: 100%; margin: 0 0 15px; border-bottom: 1px solid var(--line); }
+.tab-bar { display: flex; flex-wrap: wrap; gap: 16px; max-width: 100%; margin: 0 0 15px; border-bottom: 1px solid var(--line); }
 .tab-button { min-height: 39px; color: #606266; border: 0; border-bottom: 2px solid transparent; border-radius: 0; white-space: nowrap; }
 .tab-button.active { border-color: var(--brand); color: var(--brand); font-weight: 600; }
 .tab-stretch { gap: 0; }
@@ -150,15 +150,16 @@ button[disabled] { opacity: .55; }
 .password-mask { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(20, 26, 35, .32); }
 .password-dialog { width: 100%; max-width: 420px; }
 .password-dialog-title { margin-bottom: 14px; font-size: 16px; font-weight: 700; }
+.spaced-title { margin-top: 28px; }
+.room-facts { display: grid; gap: 6px; margin-top: 4px; font-size: 13px; line-height: 1.6; }
+.room-facts > view { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 12px; }
+.room-facts text:first-child { color: #606266; }
+.room-facts text:last-child { color: #303133; }
 .profile-grid { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .account-avatar { display: flex; flex-direction: column; gap: 7px; margin: 10px auto 18px; color: var(--brand); }
 .account-avatar image { width: 92px; height: 92px; border: 1px solid var(--line); border-radius: 50%; }
 .profile-details { display: grid; gap: 10px; }
 .detail-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; overflow-wrap: break-word; }
-.room-facts { display: grid; gap: 6px; margin-top: 4px; font-size: 13px; line-height: 1.6; }
-.room-facts > view { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 12px; }
-.room-facts text:first-child { color: #606266; }
-.room-facts text:last-child { color: #303133; }
 .detail-row text:first-child { color: #606266; }
 
 .grid { display: grid; gap: 10px; }

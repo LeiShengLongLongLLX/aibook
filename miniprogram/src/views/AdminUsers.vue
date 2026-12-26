@@ -60,7 +60,7 @@ async function changeRole(user, role) {
   if (saving.value) return;
   const promote = role === "admin";
   const description = promote
-    ? "升级后，该账号可以管理会议室、查看占用日历、查看用户记录，并将其他普通用户升级为管理员。"
+    ? "升级后，该账号可管理会议室、查看占用日历、管理用户记录，并可将其他普通用户升级为管理员。"
     : "撤销后，该账号将失去管理员权限，仍可作为普通用户预约会议室。";
   saving.value = true;
   try {

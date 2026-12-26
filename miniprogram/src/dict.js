@@ -2,6 +2,8 @@
 export const DICT = {
   booking_status: [
     { value: "confirmed", label: "已确认", type: "success" },
+    { value: "checked_in", label: "已签到", type: "primary" },
+    { value: "no_show", label: "爽约", type: "danger" },
     { value: "cancelled", label: "已取消", type: "info" },
   ],
   room_active: [

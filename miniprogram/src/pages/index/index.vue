@@ -9,8 +9,8 @@ import Bookings from "../../views/Bookings.vue";
 import BookingForm from "../../views/BookingForm.vue";
 import Account from "../../views/Account.vue";
 import AdminRooms from "../../views/AdminRooms.vue";
-import AdminCalendar from "../../views/AdminCalendar.vue";
 import AdminUsers from "../../views/AdminUsers.vue";
+import AdminHandoffs from "../../views/AdminHandoffs.vue";
 
 const menu = [
   { path: "/chat", label: "对话预约", icon: "chat" },
@@ -19,8 +19,8 @@ const menu = [
   { path: "/account", label: "个人中心", icon: "account" },
   { path: "/bookings/new", label: "表单预约", icon: "form" },
   { path: "/admin/rooms", label: "会议室管理", icon: "admin-rooms", admin: true },
-  { path: "/admin/calendar", label: "占用日历", icon: "calendar", admin: true },
   { path: "/admin/users", label: "用户管理", icon: "admin-users", admin: true },
+  { path: "/admin/handoffs", label: "转人工", icon: "handoffs", admin: true },
 ];
 const route = useRoute();
 const router = useRouter();
@@ -139,8 +139,8 @@ onMounted(async () => {
         <BookingForm v-else-if="route.path === '/bookings/new'" :key="route.revision" />
         <Account v-else-if="route.path === '/account'" @updated="syncUser" />
         <AdminRooms v-else-if="route.path === '/admin/rooms'" />
-        <AdminCalendar v-else-if="route.path === '/admin/calendar'" />
         <AdminUsers v-else-if="route.path === '/admin/users'" />
+        <AdminHandoffs v-else-if="route.path === '/admin/handoffs'" />
       </view>
     </view>
   </view>

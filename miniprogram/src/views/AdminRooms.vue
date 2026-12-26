@@ -1,5 +1,5 @@
 <script setup>
-import { chooseDocument, chooseImage, confirmAction, uploadNamedDocument } from "../platform";
+import { chinaDateTime, chooseDocument, chooseImage, confirmAction, formatRange, uploadNamedDocument } from "../platform";
 import { onMounted, ref } from "vue";
 import { api, assetUrl } from "../api";
 import { dictLabel, dictTagType, EQUIPMENT_KEYS, EQUIPMENT_LABELS, equipmentTags } from "../dict";
@@ -21,7 +21,20 @@ const saving = ref(false);
 const loading = ref(true);
 const deleting = ref(null);
 const activeTab = ref("add");
-const tabs = [{ value: "add", label: "新增会议室" }, { value: "list", label: "会议室管理" }];
+const tabs = [
+  { value: "add", label: "新增会议室" },
+  { value: "list", label: "会议室管理" },
+  { value: "calendar", label: "占用日历" },
+  { value: "utilization", label: "利用率" },
+  { value: "waitlist", label: "候补排队" },
+  { value: "noshow", label: "爽约率" },
+];
+const opsDate = ref(chinaDateTime().slice(0, 10));
+const calendarRows = ref([]);
+const utilizationRows = ref([]);
+const waitRows = ref([]);
+const noShow = ref({ days: 30, total: 0, no_show: 0, rate: 0, rooms: [] });
+const opsLoading = ref(false);
 
 const emptyForm = () => ({
   name: "",
@@ -48,6 +61,44 @@ const removeImage = ref(false);
 
 function equipmentText(eq = {}) {
   return equipmentTags(eq).join(" ") || "无";
+}
+
+function percent(rate) {
+  return `${Math.round((Number(rate) || 0) * 1000) / 10}%`;
+}
+
+async function loadOps() {
+  opsLoading.value = true;
+  error.value = "";
+  try {
+    [calendarRows.value, utilizationRows.value, waitRows.value, noShow.value] = await Promise.all([
+      api.calendar(opsDate.value),
+      api.roomUtilization(opsDate.value),
+      api.adminWaitlist(),
+      api.roomNoShow(30),
+    ]);
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    opsLoading.value = false;
+  }
+}
+
+function selectOpsDate(event) {
+  opsDate.value = event.detail.value;
+  loadOps();
+}
+
+async function releaseNow() {
+  error.value = "";
+  success.value = "";
+  try {
+    const result = await api.releaseNoShows();
+    success.value = `已释放 ${result.released} 条爽约预约`;
+    await loadOps();
+  } catch (e) {
+    error.value = e.message;
+  }
 }
 
 async function load() {
@@ -210,7 +261,10 @@ async function save() {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  load();
+  loadOps();
+});
 </script>
 
 <template>
@@ -293,7 +347,7 @@ onMounted(load);
       </view>
     </template>
 
-    <template v-else>
+    <template v-else-if="activeTab === 'list'">
       <scroll-view scroll-x class="table-scroll">
         <view class="table">
           <view class="table-head">
@@ -320,6 +374,92 @@ onMounted(load);
       </scroll-view>
       <view v-if="loading" class="state">正在加载会议室…</view>
       <view v-else-if="!error && !rows.length" class="state">暂无会议室</view>
+    </template>
+
+    <template v-else-if="activeTab === 'calendar'">
+      <view class="toolbar">
+        <picker mode="date" :value="opsDate" @change="selectOpsDate">
+          <view class="picker-value calendar-date">{{ opsDate }}<text class="picker-chevron">⌄</text></view>
+        </picker>
+        <button class="btn ghost" :disabled="opsLoading" @click="loadOps">刷新</button>
+      </view>
+      <scroll-view scroll-x class="table-scroll"><view class="table">
+        <view class="table-head">
+          <view class="table-row"><view class="table-heading">房间</view><view class="table-heading">主题</view><view class="table-heading">时间</view><view class="table-heading">状态</view></view>
+        </view>
+        <view class="table-body">
+          <view class="table-row" v-for="row in calendarRows" :key="`${row.room_id}-${row.booking_id}`">
+            <view class="table-cell">{{ row.room_name }}</view>
+            <view class="table-cell">{{ row.title }}</view>
+            <view class="table-cell">{{ formatRange(row.start_at, row.end_at) }}</view>
+            <view class="table-cell"><text class="tag" :class="dictTagType('booking_status', row.status)">{{ dictLabel('booking_status', row.status) }}</text></view>
+          </view>
+        </view>
+      </view></scroll-view>
+      <view v-if="opsLoading" class="state">正在加载占用日历…</view>
+      <view v-else-if="!calendarRows.length" class="state">当天没有占用</view>
+    </template>
+
+    <template v-else-if="activeTab === 'utilization'">
+      <view class="paragraph muted">按工作日 08:00–21:00 计算已确认和已签到预约占开放时间的比例。周末开放时长为 0。</view>
+      <view class="toolbar">
+        <picker mode="date" :value="opsDate" @change="selectOpsDate">
+          <view class="picker-value calendar-date">{{ opsDate }}<text class="picker-chevron">⌄</text></view>
+        </picker>
+        <button class="btn ghost" :disabled="opsLoading" @click="loadOps">刷新</button>
+      </view>
+      <scroll-view scroll-x class="table-scroll"><view class="table">
+        <view class="table-head">
+          <view class="table-row"><view class="table-heading">房间</view><view class="table-heading">已占用分钟</view><view class="table-heading">开放分钟</view><view class="table-heading">利用率</view></view>
+        </view>
+        <view class="table-body">
+          <view class="table-row" v-for="row in utilizationRows" :key="row.room_id">
+            <view class="table-cell">{{ row.room_name }}</view>
+            <view class="table-cell">{{ row.booked_minutes }}</view>
+            <view class="table-cell">{{ row.open_minutes }}</view>
+            <view class="table-cell">{{ percent(row.rate) }}</view>
+          </view>
+        </view>
+      </view></scroll-view>
+      <view v-if="opsLoading" class="state">正在加载利用率…</view>
+    </template>
+
+    <template v-else-if="activeTab === 'waitlist'">
+      <view class="paragraph muted">同一房间、重叠时段最多排队 20 人。爽约释放后，队首有 15 分钟确认。</view>
+      <scroll-view scroll-x class="table-scroll"><view class="table">
+        <view class="table-head">
+          <view class="table-row"><view class="table-heading">房间</view><view class="table-heading">用户</view><view class="table-heading">时间</view><view class="table-heading">状态</view></view>
+        </view>
+        <view class="table-body">
+          <view class="table-row" v-for="row in waitRows" :key="row.id">
+            <view class="table-cell">{{ row.room_name }}</view>
+            <view class="table-cell">{{ row.user_name }}</view>
+            <view class="table-cell">{{ formatRange(row.start_at, row.end_at) }}</view>
+            <view class="table-cell">{{ row.status === "offered" ? "待确认" : "排队中" }}</view>
+          </view>
+        </view>
+      </view></scroll-view>
+      <view v-if="opsLoading" class="state">正在加载候补…</view>
+      <view v-else-if="!waitRows.length" class="state">当前没有候补</view>
+    </template>
+
+    <template v-else>
+      <view class="paragraph muted">近 {{ noShow.days }} 天已开始的预约中，爽约 {{ noShow.no_show }} / {{ noShow.total }}，爽约率 {{ percent(noShow.rate) }}。开始后 15 分钟仍未签到会释放房间；只处理最近 24 小时内的预约，避免把上线前的记录都记成爽约。</view>
+      <button class="btn" @click="releaseNow">立即释放爽约</button>
+      <scroll-view scroll-x class="table-scroll" style="margin-top: 12px"><view class="table">
+        <view class="table-head">
+          <view class="table-row"><view class="table-heading">房间</view><view class="table-heading">爽约</view><view class="table-heading">已开始</view><view class="table-heading">爽约率</view></view>
+        </view>
+        <view class="table-body">
+          <view class="table-row" v-for="row in noShow.rooms" :key="row.room_id">
+            <view class="table-cell">{{ row.room_name }}</view>
+            <view class="table-cell">{{ row.no_show }}</view>
+            <view class="table-cell">{{ row.total }}</view>
+            <view class="table-cell">{{ percent(row.rate) }}</view>
+          </view>
+        </view>
+      </view></scroll-view>
+      <view v-if="opsLoading" class="state">正在加载爽约率…</view>
     </template>
   </view>
 </template>

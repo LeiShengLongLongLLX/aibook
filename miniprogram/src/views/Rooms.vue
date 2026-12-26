@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref } from "vue";
-import { api } from "../api";
+import { api, assetUrl } from "../api";
 import { dictLabel, dictTagType, equipmentTags } from "../dict";
 import { useRouter } from "../platform";
 import MiniCheck from "./MiniCheck.vue";
@@ -34,11 +34,6 @@ async function load() {
   }
 }
 
-function roomImage(room) {
-  const name = room.image_url?.split("/").pop()?.replace(/\.[^.]+$/, "");
-  return name ? `/static/rooms/${name}.jpg` : "";
-}
-
 onMounted(load);
 </script>
 
@@ -63,7 +58,7 @@ onMounted(load);
           <text>{{ room.name }}</text>
           <text class="tag" :class="dictTagType('room_active', room.is_active)">{{ dictLabel('room_active', room.is_active) }}</text>
         </view>
-        <image v-if="roomImage(room)" :src="roomImage(room)" mode="aspectFill" class="room-photo" />
+        <image v-if="room.image_url" :src="assetUrl(room.image_url)" mode="aspectFill" class="room-photo" />
         <view v-else class="room-photo empty">暂无图片</view>
         <view class="room-facts">
           <view><text>校区</text><text>{{ room.campus }}</text></view>
